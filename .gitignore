@@ -1,0 +1,5 @@
+# built mod and local backups
+*.zip
+
+__pycache__/
+.sandbox/

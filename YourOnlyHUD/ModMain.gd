@@ -1,0 +1,344 @@
+extends Node
+const Bar = preload("res://YourOnlyHUD/Bar.gd")
+const Editor = preload("res://YourOnlyHUD/Editor.gd")
+const PATH = "user://your_only_hud.cfg"
+const LIMITS = {"width":[100,240],"height":[8,28],"inset":[-70,420],"lift":[-25,290],"portrait_size":[25,300],"portrait_x":[-320,320],"portrait_y":[-40,300]}
+const COUNT = 4
+var bridge = preload("res://YourOnlyHUD/Gear.gd").new()
+var exchange = preload("res://YourOnlyHUD/Exchange.gd").new()
+var widgets = preload("res://YourOnlyHUD/Widgets.gd").new()
+var elements = preload("res://YourOnlyHUD/Elements.gd").new()
+var library = preload("res://YourOnlyHUD/Presets.gd").new()
+var selected = 0
+var portraits = preload("res://YourOnlyHUD/Portraits.gd").new()
+var settings
+var preview_names = {1:"Ninja",2:"Cowboy"}
+var editor
+var slots = {}
+var main
+
+func _init(_loader = ModLoader):
+	pass
+
+func defaults():
+	var data = {"enabled":true,"p1":Color("ac9cff"),"p2":Color("ff7676"),"prediction":Color("ef3232"),"frame":true,"trail":true,"trail_color":Color("c44141"),"width":228,"height":19,"inset":0,"lift":0,"inset2":0,"lift2":0,"mirror":true}
+	for k in ["","2"]:
+		data["portrait_frame"+k] = 0
+		data["portrait_size"+k] = 100
+		data["portrait_visible"+k] = true
+		data["portrait_x"+k] = 0
+		data["portrait_y"+k] = 0
+	data.merge({"gradient":false,"end1":Color("ffe277"),"end2":Color("ff934a"),"shape":0,"thickness":1,"edge":Color.white,"frame_tint":false,"pulse":false,"threshold":25,"healing":false,"decay":0,"image":""})
+	data.merge({"pulse_tint":false,"pulse_frame":false,"pulse_color":Color("ff6e1c"),"frame_glow":Color("ff3848")})
+	data.merge({"hp_light":0,"hp_gap":0,"hp_glass":100,"hp_follow":true,"hp_back":Color("10171e"),"shine1":Color("d8d0ff"),"shine2":Color("ffc4c4"),"low_tint":false,"low_color":Color("ff8a1c")})
+	data.width2 = data.width
+	data.height2 = data.height
+	data.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").START
+	data.links = 0
+	data.widgets = []
+	data.meters = []
+	return bridge.defaults(elements.defaults(data))
+
+func bounds(key):
+	if key == "base_hud":
+		return [0,2]
+	if key == "gear_counter_flash":
+		return [0,100]
+	for i in range(bridge.CHOICES.size()):
+		if key == "gear_"+bridge.CHOICES[i]:
+			return [0,bridge.VALUES[i].size()-1]
+	if key in ["end1","end2","shine1","shine2"]:
+		return null
+	var field = key.replace("2","")
+	if LIMITS.has(field):
+		return LIMITS[field]
+	if field.ends_with("_tall"):
+		return [0,200]
+	if field.ends_with("_size"):
+		return [50,200]
+	if field.ends_with("_x"):
+		return [-320,320]
+	if field.ends_with("_y"):
+		return [-300,300]
+	if field == "portrait_frame":
+		return [0,3]
+	if field.ends_with("_design"):
+		return [0,2]
+	if field.ends_with("_font"):
+		return [0,3]
+	if field.ends_with("_outline"):
+		return [0,3]
+	return {"links":[0,63],"shape":[0,3],"thickness":[1,3],"threshold":[5,80],"decay":[0,3000],"hp_light":[0,8],"hp_gap":[0,4],"hp_glass":[0,100]}.get(field)
+
+func position_key(key, side):
+	if side == 2 and not settings.mirror and key in ["inset","lift","width","height"]:
+		return key + "2"
+	return key
+
+func read_presets():
+	var cfg = ConfigFile.new()
+	cfg.load(PATH)
+	var profiles = []
+	for index in range(COUNT+1):
+		# The original single layout becomes the first preset.
+		var section = "bars" if index == 0 else "bars" + str(index + 1)
+		var data = defaults()
+		for key in data:
+			var v = cfg.get_value(section,key,data[key])
+			if typeof(v) != typeof(data[key]):
+				continue
+			if key=="mask" and not preload("res://YourOnlyHUD/ShapeGrid.gd").valid(v):
+				continue
+			if key in ["widgets","meters"]:
+				if widgets.valid(v,key=="meters"):
+					data[key] = v
+				continue
+			var limit = bounds(key)
+			data[key] = int(clamp(v,limit[0],limit[1])) if limit != null else v
+		for field in ["width","height"]:
+			if not cfg.has_section_key(section,field+"2"):
+				data[field+"2"] = data[field]
+		# Bars saved before slanted fills keep their straight fill edge.
+		if cfg.has_section(section) and not cfg.has_section_key(section,"hp_follow"):
+			data.hp_follow = false
+		var title = cfg.get_value(section,"title","Preset " + str(index + 1))
+		data.title = title.left(18) if title is String else "Preset " + str(index + 1)
+		profiles.append(data)
+	if not cfg.has_section("bars"):
+		profiles[COUNT].base_hud = 1
+		profiles[COUNT].native_bars = true
+		profiles[COUNT].title = "Default"
+	var current = cfg.get_value("editor","selected",COUNT)
+	if typeof(current) != TYPE_INT or current < 0 or current > COUNT:
+		current = 0
+	return {"profiles":profiles,"selected":current}
+
+func read_settings():
+	var saved = read_presets()
+	return saved.profiles[saved.selected]
+
+func _ready():
+	pause_mode = PAUSE_MODE_PROCESS
+	process_priority = 200
+	var saved = read_presets()
+	selected = saved.selected
+	settings = saved.profiles[selected]
+
+func save_settings(profiles,index):
+	var cfg = ConfigFile.new()
+	for i in range(COUNT+1):
+		var section = "bars" if i == 0 else "bars" + str(i + 1)
+		for key in profiles[i]:
+			cfg.set_value(section,key,profiles[i][key])
+	cfg.set_value("editor","selected",index)
+	if cfg.save(PATH) != OK:
+		return false
+	selected = index
+	return true
+
+func refresh():
+	bridge.apply(settings)
+	elements.dirty = true
+	for side in slots:
+		var slot = slots[side]
+		if is_instance_valid(slot.bar):
+			slot.bar.configure(settings,side,library.texture(settings.image))
+
+func install_menu():
+	var screen = main.get_node_or_null("%CustomizationScreen")
+	if screen == null:
+		return
+	var row = screen.get_node_or_null("HBoxContainer")
+	if row == null or row.has_node("HUDStyles"):
+		return
+	var current = Button.new()
+	current.name = "CharacterStyles"
+	current.text = "Character Styles"
+	current.disabled = true
+	row.add_child(current)
+	row.move_child(current,0)
+	var b = Button.new()
+	b.name = "HUDStyles"
+	b.text = "HUD Styles"
+	b.connect("pressed",self,"open_editor")
+	row.add_child(b)
+	row.move_child(b,1)
+	# Keep native character management and HUD management in their own contexts.
+	var manage = row.get_node("ManageStylesButton")
+	manage.toggle_mode = false
+	manage.connect("pressed",self,"character_tab",[screen,true])
+	current.connect("pressed",self,"character_tab",[screen,false])
+	install_kind_switch(screen)
+
+# Manage Styles gets a Character / HUD switch above the style list, so either
+# library can be browsed without leaving the manage view.
+func install_kind_switch(screen):
+	var panel = screen.get_node_or_null("ListPanel")
+	if panel == null or screen.has_node("ManageKind"):
+		return
+	var kind = kind_switch(screen,true)
+	kind.get_node("HUD").connect("pressed",self,"open_editor",[true])
+	panel.rect_position.y = 45
+	panel.rect_size.y = 310
+	var list_scroll = panel.get_node_or_null("ListScrollContainer")
+	if list_scroll != null:
+		list_scroll.rect_size.y = 310
+	kind.hide()
+
+func kind_switch(parent,character):
+	var kind = HBoxContainer.new()
+	kind.name = "ManageKind"
+	parent.add_child(kind)
+	kind.set_anchors_and_margins_preset(Control.PRESET_TOP_LEFT)
+	kind.rect_position = Vector2(7,27)
+	kind.rect_size = Vector2(207,15)
+	kind.add_constant_override("separation",2)
+	for id in ["Character","HUD"]:
+		var b = Button.new()
+		b.name = id
+		b.text = id + " styles"
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = (id == "Character") == character
+		kind.add_child(b)
+	return kind
+
+func character_tab(screen,manage):
+	var row = screen.get_node("HBoxContainer")
+	row.get_node("CharacterStyles").disabled = not manage
+	row.get_node("ManageStylesButton").disabled = manage
+	screen._on_manage_styles_pressed(manage)
+	if screen.has_node("ManageKind"):
+		screen.get_node("ManageKind").visible = manage
+
+func open_editor(manage = false):
+	var screen = main.get_node("%CustomizationScreen")
+	if screen.get_node("HBoxContainer/ManageStylesButton").disabled:
+		character_tab(screen,false)
+	if is_instance_valid(editor) and editor.suspended:
+		editor.return_to_hud(manage)
+		return
+	if not is_instance_valid(editor) and is_instance_valid(main):
+		editor = Editor.new()
+		editor.host = self
+		editor.managing = manage
+		add_child(editor)
+
+func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE and is_instance_valid(editor) and not editor.suspended:
+		get_tree().set_input_as_handled()
+		var ask = editor.tool_pages.styles.ask
+		if editor.prompt.visible:
+			editor.prompt.hide()
+		elif ask != null and ask.visible:
+			ask.hide()
+		elif editor.inspector.grid.full:
+			editor.inspector.grid.set_mode(true)
+		elif not editor.window.visible:
+			editor.toggle_preview()
+		else:
+			editor.leave("close")
+
+func release(side):
+	elements.dirty = true
+	if not slots.has(side):
+		return
+	var slot = slots[side]
+	for item in slot.hidden:
+		if is_instance_valid(item[0]):
+			item[0].self_modulate = item[1]
+	if is_instance_valid(slot.bar):
+		slot.bar.hide()
+		slot.bar.queue_free()
+	slots.erase(side)
+
+func attach(target, side, gear):
+	var bar = Bar.new()
+	bar.name = "YourOnlyHealth"
+	bar.configure(settings,side,library.texture(settings.image))
+	var slot = {"target":target,"bar":bar,"hidden":[],"gear":gear}
+	var parts = [target]
+	if not gear:
+		slot.trail = main.get_node_or_null("%%P%dHealthBarTrail" % side)
+		slot.ghost = main.get_node_or_null("%%P%dGhostHealthBar" % side)
+		parts += [slot.trail,slot.ghost,main.get_node_or_null("%%P%dGhostHealthBarTrail" % side)]
+		if side == 2:
+			bar.scale.x = -1
+	for part in parts:
+		if is_instance_valid(part):
+			slot.hidden.append([part,part.self_modulate])
+			part.self_modulate = Color(1,1,1,0)
+	target.add_child(bar)
+	target.move_child(bar,0)
+	slots[side] = slot
+
+func _process(_delta):
+	var scene = get_node_or_null("/root/Main")
+	if scene != main:
+		bridge.clear()
+		portraits.clear()
+		if not elements.dirty or not elements.saved.empty():
+			elements.clear()
+		for side in [1,2]:
+			release(side)
+		main = scene
+		bridge.find_nodes(main)
+		bridge.apply(settings)
+		if is_instance_valid(main):
+			install_menu()
+		if is_instance_valid(editor):
+			editor.finish(false)
+	if not is_instance_valid(main):
+		return
+	if not bridge.installed() and main.has_node("HudLayer/HudLayer/GearHud"):
+		bridge.find_nodes(main)
+		bridge.apply(settings)
+	var layer = main.get_node_or_null("%HudLayer")
+	if not settings.enabled or layer == null or not is_instance_valid(layer.game):
+		widgets.clear()
+		portraits.clear()
+		if not elements.dirty or not elements.saved.empty():
+			elements.clear()
+		if not slots.empty():
+			for side in [1,2]:
+				release(side)
+		return
+	var gear = layer.get_node_or_null("HudLayer/GearHud")
+	portraits.update(main,gear,settings)
+	for side in [1,2]:
+		if settings.native_bars:
+			if slots.has(side):
+				release(side)
+			continue
+		var target = gear.get_node_or_null("P%d/Health" % side) if is_instance_valid(gear) and gear.visible else null
+		var use_gear = target != null and target.get_parent().visible and target.has_method("show_values")
+		if not use_gear:
+			target = main.get_node_or_null("%%P%dHealthBar" % side)
+		if not is_instance_valid(target):
+			release(side)
+			continue
+		if not slots.has(side) or slots[side].target != target:
+			release(side)
+			attach(target,side,use_gear)
+		var slot = slots[side]
+		var width = target.size.x if use_gear else 228
+		var dx = round((width-settings[position_key("width",side)])*0.5)+settings[position_key("inset",side)]
+		var dy = 4 if use_gear else 9
+		slot.bar.position = Vector2(dx if use_gear or side == 1 else target.rect_size.x-dx,dy+settings[position_key("lift",side)])
+		if use_gear:
+			slot.bar.values(target._value,target._lost,target._predicted)
+		else:
+			var lost = slot.trail.ratio if is_instance_valid(slot.trail) else target.ratio
+			var pred = slot.ghost.ratio if is_instance_valid(slot.ghost) and slot.ghost.visible else -1.0
+			slot.bar.values(target.ratio,lost,pred)
+
+	elements.update(main,gear,settings,slots)
+	widgets.refresh(layer.get_node("HudLayer"),settings.widgets,layer.game,null,settings.meters,portraits.centers)
+
+func _exit_tree():
+	widgets.clear()
+	bridge.clear()
+	elements.clear()
+	portraits.clear()
+	for side in [1,2]:
+		release(side)
+

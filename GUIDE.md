@@ -1,0 +1,53 @@
+# Your Only HUD guide
+
+Everything in the editor, in detail. For installing, see the [README](README.md).
+
+## Choose a style
+
+1. Open **Customize > HUD Styles**. The normal character-style controls remain available.
+2. Open **Manage Styles** to select **Default** for the game's HUD or **GearHUD** for the installed GearHUD mod. A fresh installation starts with Default. Existing preferences are retained. Select **HUD Styles** to return to the collapsible sections. Use **Character** and **HUD** inside Manage Styles to switch libraries directly. Use **expand all**, **close all** or **flat view** as in Character Styles.
+3. Select **Preview** to hide the editor. Click P1 or P2 to search for a fighter and change the display. The HP slider changes the sample. Choose **Edit HUD** to return. Escape returns from Preview, then closes the editor. There is no in-match hotkey.
+4. Enter a style name at the top. **save** uses the HUD in matches and adds it to your styles under that name. **save copy** only adds a new copy to your styles. Select a saved style to load it, then **save** to use it in matches.
+
+The dummy scene uses a static idle frame, sample meters and the game's HUD assets. It never starts a match. Custom fighters load on demand and unusual sprite layouts may use a portrait fallback. Match events, stage effects, fighter-specific widgets and intro sequences are not simulated.
+
+Default, GearHUD and library selections use a separate working copy. Loading another style replaces that working copy, and the editor asks first if you have edits to keep. The four numbered slots remain independent. **Save** saves those drafts and the active selection. **Go back** returns to the main menu and asks first if something is not saved. It does not undo a named copy or a confirmed Workshop upload. **Enabled** toggles the editor's HUD overrides. The settings file is user://your_only_hud.cfg.
+
+## Preview selection and mirroring
+
+Cyan outlines the element under the pointer. A green outline with corner marks follows your selection. Click an element, then drag or use the arrow keys. **Link** mirrors position changes for matching portraits, names, Burst, Super, Air Options and Free Cancels. Each pair has its own setting. For replacement meters, use Draw shape on both sides first. Mirror to P1 or P2 copies the position once. The timer stays independent and unpaired widgets retain Flip position.
+
+## Draw a shape
+
+Click **Draw shape** in Health bar or Health effects to open the shape editor. Both players share the health silhouette. For Burst, Super, Air Options, Free Cancels or Timer, click **Draw shape** directly. New extra elements open in drawing mode too. Pips, Ring and Text keep your drawing intact when you switch displays. Simple mode offers Straight, Slanted, Cut corners, Rounded, Pointed, Notched, Circle and Spiked presets. Steep slants settle on the nearest angle with even steps. Adjust Slant and Corner depth while watching the live preview. Restore original brings back the drawing from the start of the current Simple session. Switching modes alone preserves your work. Saved styles store the resulting pixels.
+
+In Simple or Advanced, type a shape name and click **Save shape**. Choose a saved shape and click **Apply** on any other drawn bar, meter or widget. The shape fits the target dimensions and follows its reverse setting. Undo restores the previous drawing. Click twice to confirm replacing or deleting a saved shape. The library is local to your game. Shared styles include the applied drawing and work without your library.
+
+**Draw shape** starts from the bar that was already showing. Choose **Advanced** for precise edits. It fills the screen and shows the finished piece as you draw, with a test value slider. Change or clear the label at the top, or use **Hide text** to see the shape without it while you draw. **Done** or Escape returns. Ctrl+wheel, + and - or the Size buttons change the brush from 1 to 16 pixels. Each cell is one in-game pixel at the selected width and height. Drag to draw. Switch to the eraser to erase. Hold Shift to see a line from your last point, then press and release to draw it, or erase it with the eraser. Hold Ctrl as well to snap the line to an even slant. Tools and shortcuts follow Aseprite: B pencil, E eraser, G bucket, L line, U box, Shift+U oval, V move, H hand, Ctrl+Z undo, Ctrl+Y redo. **Keys** lists them all. Zoom with the wheel or +/- buttons. Pan with the middle mouse button or Space and left drag. Shift+wheel scrolls sideways. Fit shows the entire design. Resizing keeps the original grid until you paint at the new size. Undo restores the previous mask, including older 24 by 10 designs. Style files and clipboard codes include the grid.
+
+## Editing
+
+Switch between Character Styles and HUD Styles without losing the current HUD draft. Choose an element on the left and a player above the preview. The right side shows that element by itself. Test value, 1x and 2x affect the example. Preview shows both fighters at match scale.
+
+In Preview, click or drag an element to select it. Arrow keys move it by one pixel. Shift snaps drags to a four-pixel grid or moves four pixels per keypress. Reset position restores the selected element’s default location. Mirror bars links both health bars’ dimensions and offsets. Mirror to P1/P2 copies only the position between matching elements. Flip position reflects a single extra element across the screen. Use Edit HUD to return, then save to keep changes.
+
+- Choose **Draw shape** in Burst, Super, Air Options, Free Cancels or Timer to replace the style's meter. Restore style meter removes that override. Copy to P2 or P1 mirrors the player settings including replacement meters.
+- **Extra elements** adds up to 12 pieces on top of the HUD: decorations, combo hits, combo damage, the Super level by itself, or a second copy of something the HUD already shows. To change the original, use its own section. Choose a player, type, shape, size, label and colors. Duplicate makes another independent display. The timer uses game ticks. The combo and level maximum controls the full scale of the gauge.
+
+- **Health bar** changes fill and prediction colors, size and position. Turn Mirror off for independent geometry. Editing a bar replaces the original health fill. Re-enable **Use style health bars** to retain the base appearance.
+- **Portrait** changes size, position, visibility and frame per player.
+- **Name**, **Burst**, **Super**, **Air Options** and **Free Cancels** are independent sections. Names have font and outline settings. Choose Slanted or Segmented for Burst and Super. Air Options and Free Cancels each offer an Icon strip or Charge gauge. These designs also work without GearHUD. Editing GearHUD’s paired charges splits them into separate indicators. Reset both to restore the pair.
+- In **Health bar**, select **Trail color** to recolor recent damage for both players. Changing the color enables Trail and leaves Prediction unchanged.
+- **Health effects** controls bar shape, gradient, border, frame gap, highlight, background opacity, slanted fill, damage trail, low-health color, fill and frame pulse and healing flash.
+- Drawn meters, widgets and the timer add icons, super level art, state colors, a notch, pulsing, fonts and text placement. **Portrait > Draw frame** makes a frame that follows the portrait.
+- The HUD Styles list opens one section at a time and keeps its name at the top. Drawn elements and Health effects are split into short tabs. **Expand all** and **flat view** still show everything.
+- In **preview**, drag the edges or corners of the green box to resize the selected element. Bars, Burst and Super change width and height separately. Text, icons, portraits and rings keep their proportions. Hold Shift on a corner to keep the proportions of a bar. Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes changes in preview and on the HUD Styles screen.
+- GearHUD's own callouts, combo style, round intro and character select are set in the game's Mod Options under **Gear HUD**.
+- Drag elements directly in Preview. Choose Edit HUD to return to the selected element. Hold Shift for four-pixel snapping. Large offsets can overlap other elements or move them off screen.
+- **Share and import** supports clipboard codes and optional local PNG fills. Use Open texture folder, supply a PNG up to 2048 x 2048 and 4 MiB, then Refresh files. P2 mirrors the image. Codes reference a filename only. Share the PNG separately with a code.
+
+## Workshop
+
+With Steam online, name your HUD and click **upload**. Check the preview, title and any chosen PNG. **Publish publicly** creates a new public Workshop item each time. Only upload material you have permission to share.
+
+HUD styles you subscribe to appear in **Manage Styles**. Styles based on GearHUD need GearHUD installed. Local copies are in `user://YourOnlyHUD/styles/`.

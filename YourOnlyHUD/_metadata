@@ -1,0 +1,13 @@
+{
+  "name": "YourOnlyHUD",
+  "friendly_name": "Your Only HUD",
+  "description": "Design your health bars, portraits, names and meters in Customize > HUD Styles.",
+  "link": "", "author": "lopezey",
+  "version": "0.9.15",
+  "id": "your_only_hud",
+  "overwrites": false,
+  "requires": [""],
+  "priority": 0,
+  "client_side": true
+}
+
