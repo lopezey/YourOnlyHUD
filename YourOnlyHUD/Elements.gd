@@ -1,6 +1,5 @@
 extends Reference
 const TYPES = ["name","burst","super","air","cancel"]
-const LABELS = ["Names","Burst","Super","Air Options","Free Cancels"]
 const FONTS = [preload("res://ui/PixeloidSans.ttf"),preload("res://ui/PixeloidSans-Bold.ttf"),preload("res://ui/monobit.ttf"),preload("res://assets/NotoSansUI_Regular.ttf")]
 var meters = []
 var saved = {}
@@ -107,6 +106,8 @@ func build(main,gear,s,slots):
 				for part in ["Clock","Ticks","Seconds"]:
 					active.append({"node":gear.get_node_or_null(part),"key":""})
 	for side in [1,2]:
+		if skip.get(side,false):
+			continue
 		var suffix = "" if side == 1 else "2"
 		var use_gear = is_instance_valid(gear) and gear.visible and gear.get_node("P%d" % side).visible
 		var group = gear.get_node("P%d" % side) if use_gear else null
@@ -223,7 +224,10 @@ func relax(n,z):
 
 var layout = -1
 
-func update(main,gear,s,slots,state=null):
+var skip = {}
+
+func update(main,gear,s,slots,state=null,own={}):
+	skip = own
 	var current = 0
 	for side in [1,2]:
 		var upper = main.get_node_or_null("%%ActiveP%dSuperMeter" % side)

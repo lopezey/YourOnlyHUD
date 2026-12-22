@@ -71,13 +71,18 @@ func transform_item(item,center,offset,factor,show_art,seen):
 	applied[item] = not show_art
 	seen[item] = true
 
-func update(main,gear,s):
+func update(main,gear,s,own={}):
 	var seen = {}
 	var used = {}
 	centers.clear()
 	for side in [1,2]:
 		var node = main.get_node_or_null("%%P%dPortrait" % side)
 		if node == null:
+			continue
+		if own.get(side,false):
+			if depth.has(node):
+				VisualServer.canvas_item_set_z_index(node.get_canvas_item(),depth[node])
+				depth.erase(node)
 			continue
 		# GearHUD draws before the stock portraits and raises its labels.
 		# Undo the vanilla depth override on a style switch, per fighter.

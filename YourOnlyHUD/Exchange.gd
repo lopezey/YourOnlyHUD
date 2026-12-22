@@ -21,12 +21,36 @@ func read_file(path,host):
 	return host.library.decode(text,host)
 
 func write_file(path,data,host):
+	# The old file stays until the new one is complete and readable.
 	var f = File.new()
-	if f.open(path,File.WRITE) != OK:
+	var part = path+".tmp"
+	if f.open(part,File.WRITE) != OK:
 		return false
 	f.store_string(host.library.encode(data))
 	f.close()
-	return read_file(path,host) != null
+	if read_file(part,host) == null or Directory.new().rename(part,path) != OK:
+		Directory.new().remove(part)
+		return false
+	return true
+
+# The copy made for an upload is only needed until the upload ends.
+func clean_stage():
+	if stage_path == "":
+		return
+	var d = Directory.new()
+	if d.open(stage_path) == OK:
+		d.list_dir_begin(true,true)
+		var n = d.get_next()
+		var files = []
+		while n != "":
+			if not d.current_is_dir():
+				files.append(n)
+			n = d.get_next()
+		d.list_dir_end()
+		for file in files:
+			d.remove(stage_path+file)
+		Directory.new().remove(stage_path)
+	stage_path = ""
 
 func snapshot(host):
 	var s = host.settings.duplicate(true)
@@ -118,6 +142,7 @@ func prepare(host,img):
 	if busy:
 		return false
 	pending = null
+	clean_stage()
 	var s = snapshot(host)
 	if s.base_hud == 2 and not host.bridge.installed():
 		message = "This style needs the GearHUD mod."
@@ -165,6 +190,7 @@ func created(result,id,terms):
 	if result != Steam.RESULT_OK or id == 0:
 		message = "Steam could not start the upload (error "+str(result)+")."
 		busy = false
+		clean_stage()
 		return
 	published = id
 	var h = Steam.startItemUpdate(SteamHustle.APP_ID,id)
@@ -178,6 +204,7 @@ func created(result,id,terms):
 	if not ok:
 		message = "Steam did not accept the title or picture. Item "+str(id)
 		busy = false
+		clean_stage()
 		return
 	message = "Uploading..."
 	Steam.connect("item_updated",self,"updated",[],CONNECT_ONESHOT)
@@ -186,6 +213,7 @@ func created(result,id,terms):
 func updated(result,terms):
 	busy = false
 	pending = null
+	clean_stage()
 	if terms:
 		SteamWorkshop.open_tos()
 	if result == Steam.RESULT_OK:

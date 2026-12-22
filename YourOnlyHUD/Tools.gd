@@ -464,6 +464,10 @@ func act(id):
 				if not "\"art\":" in code.text and not editor.host.library.art_names(s).empty():
 					status.text = "Copied without your PNGs. They are too big or missing, so send those files too."
 			"import":
+				if code.text.strip_edges().empty():
+					status.text = "Paste a HUD code in the box first."
+					sync()
+					return
 				var imported = editor.host.library.unpack(code.text.strip_edges(),editor.host)
 				if imported == null:
 					status.text = "That code is broken or from a newer version. Nothing changed."

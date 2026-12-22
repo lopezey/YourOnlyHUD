@@ -131,7 +131,8 @@ func save_settings(profiles,index):
 		for key in profiles[i]:
 			cfg.set_value(section,key,profiles[i][key])
 	cfg.set_value("editor","selected",index)
-	if cfg.save(PATH) != OK:
+	# The old settings stay until the new ones are written.
+	if cfg.save(PATH+".tmp") != OK or Directory.new().rename(PATH+".tmp",PATH) != OK:
 		return false
 	selected = index
 	return true
@@ -139,6 +140,7 @@ func save_settings(profiles,index):
 func refresh():
 	bridge.apply(settings)
 	elements.dirty = true
+	widgets.version += 1
 	for side in slots:
 		var slot = slots[side]
 		if is_instance_valid(slot.bar):
@@ -238,18 +240,56 @@ func _input(event):
 		else:
 			editor.leave("close")
 
+# Too faint to see, but not quite zero. If it changed, somebody else hid or
+# showed the part since then and it is no longer ours to restore.
+const UNSEEN = Color(1,1,1,0.0005)
+
 func release(side):
 	elements.dirty = true
 	if not slots.has(side):
 		return
 	var slot = slots[side]
 	for item in slot.hidden:
-		if is_instance_valid(item[0]):
+		if is_instance_valid(item[0]) and item[0].self_modulate.is_equal_approx(UNSEEN) and item[0].self_modulate.a > 0:
 			item[0].self_modulate = item[1]
 	if is_instance_valid(slot.bar):
 		slot.bar.hide()
 		slot.bar.queue_free()
 	slots.erase(side)
+
+# What the game's own health bars look like before any fighter touches them.
+var stock = {}
+# Sides where the fighter brings its own HUD. Ours stays off there.
+var own = {1:false,2:false}
+
+func learn_stock():
+	stock.clear()
+	own = {1:false,2:false}
+	for side in [1,2]:
+		var bar = main.get_node_or_null("%%P%dHealthBar" % side) if is_instance_valid(main) else null
+		if bar == null:
+			continue
+		stock[side] = {"over":bar.texture_over,"parts":bar.get_children()}
+
+func has_own_hud(side):
+	if not stock.has(side):
+		return false
+	var bar = main.get_node_or_null("%%P%dHealthBar" % side)
+	if bar == null:
+		return false
+	if bar.texture_over != stock[side].over:
+		return true
+	var ours = slots[side].bar if slots.has(side) else null
+	for part in bar.get_children():
+		if part != ours and part is CanvasItem and part.visible and not part.is_queued_for_deletion() and part.name.find("YourOnlyHealth") < 0 and not part in stock[side].parts:
+			return true
+	var burst = main.get_node_or_null("%%P%dBurstMeter" % side)
+	return burst != null and not burst.visible
+
+# Some supers slide the game's HUD off the screen. Extra meters fade with it.
+func shown_part(path):
+	var n = main.get_node_or_null(path)
+	return clamp(1.0+(n.rect_position.y+4)/40.0,0,1) if n != null else 1.0
 
 func attach(target, side, gear):
 	var bar = Bar.new()
@@ -266,7 +306,7 @@ func attach(target, side, gear):
 	for part in parts:
 		if is_instance_valid(part):
 			slot.hidden.append([part,part.self_modulate])
-			part.self_modulate = Color(1,1,1,0)
+			part.self_modulate = UNSEEN
 	target.add_child(bar)
 	target.move_child(bar,0)
 	slots[side] = slot
@@ -281,6 +321,7 @@ func _process(_delta):
 		for side in [1,2]:
 			release(side)
 		main = scene
+		learn_stock()
 		bridge.find_nodes(main)
 		bridge.apply(settings)
 		if is_instance_valid(main):
@@ -303,8 +344,17 @@ func _process(_delta):
 				release(side)
 		return
 	var gear = layer.get_node_or_null("HudLayer/GearHud")
-	portraits.update(main,gear,settings)
 	for side in [1,2]:
+		var theirs = has_own_hud(side)
+		if theirs != own[side]:
+			own[side] = theirs
+			elements.dirty = true
+	portraits.update(main,gear,settings,own)
+	for side in [1,2]:
+		if own[side]:
+			if slots.has(side):
+				release(side)
+			continue
 		if settings.native_bars:
 			if slots.has(side):
 				release(side)
@@ -331,8 +381,8 @@ func _process(_delta):
 			var pred = slot.ghost.ratio if is_instance_valid(slot.ghost) and slot.ghost.visible else -1.0
 			slot.bar.values(target.ratio,lost,pred)
 
-	elements.update(main,gear,settings,slots)
-	widgets.refresh(layer.get_node("HudLayer"),settings.widgets,layer.game,null,settings.meters,portraits.centers)
+	elements.update(main,gear,settings,slots,null,own)
+	widgets.refresh(layer.get_node("HudLayer"),settings.widgets,layer.game,null,settings.meters,portraits.centers,own,{1:shown_part("%P1HealthBar"),2:shown_part("%P2HealthBar"),0:shown_part("%Timer")})
 
 func _exit_tree():
 	widgets.clear()

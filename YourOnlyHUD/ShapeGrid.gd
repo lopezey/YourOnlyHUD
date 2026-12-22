@@ -8,7 +8,6 @@ const BRUSH_MAX = 16
 # Tools and keys follow Aseprite's defaults.
 enum {PENCIL,ERASER,BUCKET,LINE,BOX,SOLID_BOX,OVAL,SOLID_OVAL,MOVE,HAND}
 const TOOLS = ["Pencil","Eraser","Bucket","Line","Box","Solid box","Oval","Solid oval","Move","Hand"]
-const TOOL_KEYS = ["B","E","G","L","U","U again","Shift+U","Shift+U again","V","H"]
 const ZOOM_KEYS = {KEY_1:1,KEY_2:2,KEY_3:4,KEY_4:8,KEY_5:16,KEY_6:24}
 const HELP = ["""B   Pencil
 E   Eraser

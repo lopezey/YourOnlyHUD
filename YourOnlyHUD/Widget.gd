@@ -13,6 +13,10 @@ const CANCEL = preload("res://ui/HUD/feint.png")
 const TEXT_FONTS = [preload("res://ui/PixeloidSans.ttf"),preload("res://ui/PixeloidSans-Bold.ttf"),preload("res://ui/monobit.ttf"),preload("res://assets/NotoSansUI_Regular.ttf")]
 var art = {}
 var stamp = 0
+# The settings version last drawn, or -1 to read the settings every time.
+var version = -1
+var known = -1
+var settings_hash = 0
 var held = 0
 var slots = 0
 var level = 0
@@ -115,7 +119,10 @@ func render(row,f,state,game,title,test=-1.0):
 	if quiet and row.shape!=4:
 		text = ""
 		second = ""
-	var key = str([row.hash(),fill,text,second,held,slots,level,alert,charges,pulsing,library.stamp if library!=null else 0]).hash()
+	if version<0 or version!=known:
+		known = version
+		settings_hash = row.hash()
+	var key = [settings_hash,fill,text,second,held,slots,level,alert,charges,pulsing,library.stamp if library!=null else 0].hash()
 	if cfg!=null and stamp==key:
 		return
 	stamp = key

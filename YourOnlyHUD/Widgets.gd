@@ -134,7 +134,10 @@ func clear():
 			n.queue_free()
 	nodes.clear()
 
-func refresh(parent,rows,game,state=null,meters=[],faces={}):
+# Goes up when settings change. Until then a match has no need to read them again.
+var version = 0
+
+func refresh(parent,rows,game,state=null,meters=[],faces={},own={},fade={}):
 	if not meters.empty():
 		rows = rows+meters
 	if nodes.size()!=rows.size() or (nodes.size()>0 and (not is_instance_valid(nodes[0]) or nodes[0].get_parent()!=parent)):
@@ -150,7 +153,15 @@ func refresh(parent,rows,game,state=null,meters=[],faces={}):
 		if state == null and not is_instance_valid(f):
 			nodes[i].hide()
 			continue
+		# The round timer belongs to both players.
+		if own.get(row.side,false) and row.source!=8:
+			nodes[i].hide()
+			continue
 		nodes[i].show()
+		var clear = fade.get(0 if row.source==8 else row.side,1.0)
+		if nodes[i].modulate.a!=clear:
+			nodes[i].modulate.a = clear
+		nodes[i].version = version if state==null else -1
 		nodes[i].render(row,f,state,game,SOURCES[row.source])
 		# A portrait frame has no position of its own. It follows the portrait.
 		if row.source==10:

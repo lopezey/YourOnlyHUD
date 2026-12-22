@@ -119,6 +119,8 @@ func _ready():
 		b.disabled = false
 		b.hint_tooltip = ""
 		b.connect("pressed",self,"action",[id])
+	buttons.folder.set_meta("hint","Opens the folder with your saved HUD styles")
+	hint(buttons.folder)
 	title = top.get_node("StyleName")
 	title.max_length = 18
 	title.text = ""
@@ -512,18 +514,6 @@ func show_tip(node):
 func hide_tip():
 	tip.hide()
 	tip_target = null
-
-func stack_columns(page,dy):
-	for child in page.get_children():
-		if child is Control:
-			if child.rect_position.x >= 230:
-				child.rect_position += Vector2(-229,dy)
-			elif child.rect_size.x > 225:
-				child.rect_size.x = 220
-				child.rect_position.y += dy
-				child.clip_text = true
-		elif child is Node2D and child.position.x >= 230:
-			child.position += Vector2(-229,dy)
 
 func scroll_to_tab():
 	yield(get_tree(),"idle_frame")

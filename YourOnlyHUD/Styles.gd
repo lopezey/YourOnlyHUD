@@ -186,6 +186,8 @@ func action(id):
 		"folder":
 			Directory.new().make_dir_recursive(exchange.LOCAL)
 			OS.shell_open(ProjectSettings.globalize_path(exchange.LOCAL))
+			if exchange.local_rows(host).empty():
+				ui.notice.text = "No saved HUD styles yet. Type a name and click save"
 		"workshop":
 			Steam.activateGameOverlayToWebPage("https://steamcommunity.com/workshop/browse/?appid=2212330&searchtext=%5BHUD%5D")
 		"prepare":
@@ -193,6 +195,7 @@ func action(id):
 		"back":
 			review.hide()
 			exchange.pending = null
+			exchange.clean_stage()
 		"publish":
 			if review.visible and exchange.pending != null and exchange.ready():
 				review.hide()
