@@ -92,22 +92,26 @@ func subscribed(host):
 
 func workshop_row(folder,id,host):
 	var s = read_file(folder.plus_file(FILE_NAME),host)
-	if s == null or not s.image in ["","fill.png"]:
+	if s == null:
 		return null
+	# Only the names an upload gives its pictures.
+	for n in host.library.art_names(s):
+		if n!="fill.png" and not (n.begins_with("art") and n.trim_prefix("art").trim_suffix(".png").is_valid_integer()):
+			return null
 	return {"data":s,"path":folder,"id":int(id)}
 
 func load_row(row,host):
 	var s = row.data.duplicate(true)
-	if row.id != 0 and s.image != "":
-		var img = host.library.read_png(row.path.plus_file("fill.png"))
-		if img == null:
-			return null
-		var name = "workshop_"+str(row.id)+"_"+str(OS.get_ticks_usec())+".png"
-		var d = Directory.new()
-		d.make_dir_recursive(host.library.FOLDER)
-		if img.get_data().save_png(host.library.FOLDER+name) != OK:
-			return null
-		s.image = name
+	if row.id != 0:
+		var names = {}
+		for n in host.library.art_names(s):
+			var img = host.library.read_png(row.path.plus_file(n))
+			if img == null:
+				return null
+			names[n] = host.library.keep_art(img,"workshop_"+str(row.id)+".png")
+			if names[n]=="":
+				return null
+		host.library.rename_art(s,names)
 	return s
 
 func prepare(host,img):
@@ -123,12 +127,19 @@ func prepare(host,img):
 	if d.dir_exists(stage_path) or d.make_dir_recursive(stage_path) != OK:
 		message = "Could not create upload folder."
 		return false
-	if s.image != "":
-		var tex = host.library.texture(s.image)
-		if tex == null or tex.get_data().save_png(stage_path+"fill.png") != OK:
-			message = "Missing or unreadable PNG."
+	# Pictures left on an element that no longer shows them stay behind.
+	for part in s.widgets+s.meters:
+		if part.shape!=6:
+			part.image = ""
+			part.under = ""
+	var names = {}
+	for n in host.library.art_names(s):
+		var tex = host.library.texture(n)
+		names[n] = "art"+str(names.size()+1)+".png"
+		if tex == null or tex.get_data().save_png(stage_path+names[n]) != OK:
+			message = "Missing or unreadable PNG: "+n
 			return false
-		s.image = "fill.png"
+	host.library.rename_art(s,names)
 	if img.save_png(stage_path+"preview.png") != OK or not write_file(stage_path+FILE_NAME,s,host):
 		message = "Could not prepare style."
 		return false

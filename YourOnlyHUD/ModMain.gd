@@ -28,7 +28,7 @@ func defaults():
 		data["portrait_visible"+k] = true
 		data["portrait_x"+k] = 0
 		data["portrait_y"+k] = 0
-	data.merge({"gradient":false,"end1":Color("ffe277"),"end2":Color("ff934a"),"shape":0,"thickness":1,"edge":Color.white,"frame_tint":false,"pulse":false,"threshold":25,"healing":false,"decay":0,"image":""})
+	data.merge({"gradient":false,"end1":Color("ffe277"),"end2":Color("ff934a"),"shape":0,"thickness":1,"edge":Color.white,"frame_tint":false,"pulse":false,"threshold":25,"healing":false,"decay":0,"image":"","frame_image":""})
 	data.merge({"pulse_tint":false,"pulse_frame":false,"pulse_color":Color("ff6e1c"),"frame_glow":Color("ff3848")})
 	data.merge({"hp_light":0,"hp_gap":0,"hp_glass":100,"hp_follow":true,"hp_back":Color("10171e"),"shine1":Color("d8d0ff"),"shine2":Color("ffc4c4"),"low_tint":false,"low_color":Color("ff8a1c")})
 	data.width2 = data.width
@@ -42,11 +42,6 @@ func defaults():
 func bounds(key):
 	if key == "base_hud":
 		return [0,2]
-	if key == "gear_counter_flash":
-		return [0,100]
-	for i in range(bridge.CHOICES.size()):
-		if key == "gear_"+bridge.CHOICES[i]:
-			return [0,bridge.VALUES[i].size()-1]
 	if key in ["end1","end2","shine1","shine2"]:
 		return null
 	var field = key.replace("2","")
@@ -123,6 +118,7 @@ func _ready():
 	var saved = read_presets()
 	selected = saved.selected
 	settings = saved.profiles[selected]
+	widgets.library = library
 
 func save_settings(profiles,index):
 	var cfg = ConfigFile.new()
@@ -142,7 +138,7 @@ func refresh():
 	for side in slots:
 		var slot = slots[side]
 		if is_instance_valid(slot.bar):
-			slot.bar.configure(settings,side,library.texture(settings.image))
+			slot.bar.configure(settings,side,library.texture(settings.image),library.texture(settings.frame_image))
 
 func install_menu():
 	var screen = main.get_node_or_null("%CustomizationScreen")
@@ -254,7 +250,7 @@ func release(side):
 func attach(target, side, gear):
 	var bar = Bar.new()
 	bar.name = "YourOnlyHealth"
-	bar.configure(settings,side,library.texture(settings.image))
+	bar.configure(settings,side,library.texture(settings.image),library.texture(settings.frame_image))
 	var slot = {"target":target,"bar":bar,"hidden":[],"gear":gear}
 	var parts = [target]
 	if not gear:

@@ -24,11 +24,11 @@ const PAGES = {
 }
 var label
 var status
-var names = []
-var image_list
+var fill_art
 var designer
 var fmenu
 var code
+var art_note
 
 func place(node,x,y,w,h):
 	return editor.place(node,self,x,y,w,h)
@@ -55,8 +55,10 @@ func stack():
 		if inputs[field].visible:
 			inputs[field].rect_position.y = y
 			y += 28
-	for n in [actions[0],actions[1],actions[2],fmenu]:
-		n.rect_position.y = y
+	if fmenu.visible:
+		fmenu.rect_position.y = y
+	else:
+		y -= 19
 	label.rect_position.y = y+19
 	wheel.rect_position.y = y+36
 	actions.reset.rect_position.y = y+181
@@ -76,6 +78,10 @@ func arrange():
 		tabs[id].disabled = id==page
 		x += 64
 	y += 21
+	fill_art.visible = page=="fill"
+	if fill_art.visible:
+		fill_art.rect_position = Vector2(5,y)
+		y += 19
 	for id in PAGES:
 		var on = id==page
 		for field in PAGES[id][0]:
@@ -85,8 +91,9 @@ func arrange():
 				y += 28
 		var column = 0
 		for k in PAGES[id][1]:
-			actions[k].visible = on
-			if on:
+			# Only a drawn bar can lean its fill edge.
+			actions[k].visible = on and (k!="hp_follow" or s.shape==3)
+			if actions[k].visible:
 				actions[k].rect_position = Vector2(5+column*97,y)
 				actions[k].rect_size.x = 93
 				column += 1
@@ -148,8 +155,6 @@ func setup(owner_editor,id):
 		slider("_tall","Height (%)",70,[50,200],100)
 		slider("_outline","Outline",70,[0,3],0)
 		fmenu = menu(["Pixeloid","Pixeloid Bold","Monobit","Noto Sans"],6,98,218,"font")
-		for i in range(3):
-			button(i,"",6+i*73,70,72)
 		label = text("",6,117,218)
 		picker()
 		wheel.rect_position = Vector2(6,134)
@@ -172,10 +177,15 @@ func setup(owner_editor,id):
 		button("pulse","Low HP pulse",6,214,108,true)
 		button("healing","Heal flash",116,214,108,true)
 		button("hp_follow","Slant fill",6,233,108,true)
+		actions.hp_follow.set_meta("hint","Leans the fill edge on slanted shapes")
+		editor.hint(actions.hp_follow)
 		button("low_tint","Low HP color",116,233,108,true)
 		button("pulse_tint","Pulse fill",6,252,108,true)
 		button("pulse_frame","Pulse frame",116,252,108,true)
 		button("reset","Reset effects",6,271,218)
+		fill_art = place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),5,44,219,16)
+		fill_art.setup(editor,"Fill","color")
+		fill_art.connect("picked",self,"set_art",["image"])
 		for item in [["fill","Fill"],["effects","Effects"],["color","Color"]]:
 			tabs[item[0]] = place(Button.new(),6,23,72,15)
 			tabs[item[0]].text = item[1]
@@ -200,38 +210,46 @@ func setup(owner_editor,id):
 		button("export","Copy preset code",6,44,218)
 		button("import","Import into this slot",6,62,218)
 		text("Save to keep imported settings.",6,79,218)
-		text("Custom health fill (.png)",6,94,449)
-		image_list = menu([],6,114,218,"image")
-		button("reload","Refresh files",6,133,218)
-		button("folder","Open texture folder",6,151,218)
-		button("normal","Use game artwork",6,169,218)
-		text("PNG up to 2048 x 2048 and 4 MB.",6,190,218)
-		text("Share PNGs separately with codes.",6,207,218)
-		status = text("",6,225,218)
+		art_note = text("Anyone you share with gets your PNGs.",6,94,218)
+		status = text("",6,112,218)
 		status.autowrap = true
 		status.rect_size.y = 40
-		rect_min_size.y = 270
-		reload()
+		rect_min_size.y = 156
 
-func reload():
-	names = editor.host.library.files()
-	image_list.clear()
-	image_list.add_item("Game artwork")
-	for file in names:
-		image_list.add_item(file)
+# A PNG for the health bar's fill or frame.
+func set_art(value,field):
+	s[field] = value
+	s.native_bars = false
+	if field=="frame_image" and value!="":
+		s.frame = true
+	# Take the size the fill was drawn at, when the bar can have it.
+	var tex = editor.host.library.texture(value)
+	if field=="image" and tex!=null:
+		var most = editor.host.LIMITS
+		var size = tex.get_size()
+		if size.x>=most.width[0] and size.x<=most.width[1] and size.y>=most.height[0] and size.y<=most.height[1]:
+			for k in ["","2"]:
+				s["width"+k] = int(size.x)
+				s["height"+k] = int(size.y)
+	editor.sync()
+	editor.request_preview()
 
-# These work on drawn bars. Keep the shape that was showing when none is drawn yet.
-func need_shape(field):
-	if (field.begins_with("hp_") or field in ["shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]) and s.shape!=3:
-		editor.draw_bar()
-		if field!="hp_gap":
-			syncing = true
-			inputs.hp_gap.set_value(s.hp_gap)
-			syncing = false
-		if field!="hp_glass":
-			syncing = true
-			inputs.hp_glass.set_value(s.hp_glass)
-			syncing = false
+# Reset goes back to what a drawn bar starts with, not to a dark background.
+func bar_defaults():
+	inputs.hp_glass.default_value = 0
+	inputs.hp_gap.default_value = 1
+	# The game's bar always has a gap of one pixel.
+	inputs.hp_gap.min_value = 0 if s.shape==3 else 1
+	inputs.hp_gap.slider.min_value = inputs.hp_gap.min_value
+
+# What a slider shows. Until they are changed, the game's bar has a gap of one
+# pixel and a see-through background.
+func shown(field):
+	if s.shape!=3 and field=="hp_gap":
+		return max(1,s.hp_gap)
+	if field=="hp_glass" and preload("res://YourOnlyHUD/Bar.gd").clear_back(s):
+		return 0
+	return s[field]
 
 # Pulse options do nothing until the low HP pulse itself is on.
 func start_pulse(id):
@@ -243,16 +261,7 @@ func choose(i,id):
 	if syncing:
 		return
 	match id:
-		"design": s[key+"_design"] = i
 		"font": s[key+"_font"] = i
-		"image":
-			var n = "" if i == 0 else names[i-1]
-			if i != 0 and editor.host.library.texture(n) == null:
-				status.text = "Unable to read this PNG. Check the file size and dimensions."
-			else:
-				s.image = n
-				s.native_bars = false
-				status.text = ""
 	sync()
 	editor.request_preview()
 
@@ -263,10 +272,14 @@ func color(v):
 		s.native_bars = false
 	s[ink] = v
 	if tab == "style":
-		need_shape(ink)
 		if ink=="hp_back" and s.hp_glass==0:
 			s.hp_glass = 100
-			inputs.hp_glass.set_value(100)
+		if ink in ["shine1","shine2"] and s.hp_light==0:
+			s.hp_light = 2
+		syncing = true
+		inputs.hp_glass.set_value(shown("hp_glass"))
+		inputs.hp_light.set_value(s.hp_light)
+		syncing = false
 		var needs = {"trail_color":"trail","end1":"gradient","end2":"gradient","low_color":"low_tint","pulse_color":"pulse_tint","frame_glow":"pulse_frame"}.get(ink)
 		if needs!=null:
 			s[needs] = true
@@ -277,9 +290,15 @@ func color(v):
 func adjust(v,field):
 	if syncing:
 		return
+	# Resetting a slider that is already there is not an edit.
+	var now = s[key+field] if tab=="items" else shown(field)
+	if int(v)==(s[key+"_size"] if field=="_tall" and now==0 else now):
+		return
 	if tab=="style":
 		s.native_bars = false
-		need_shape(field)
+		if field=="hp_glass" and v==100 and s.shape!=3:
+			# Full opacity with the default color is how an untouched bar is saved.
+			v = 99
 	# Width and Height move on their own once either one is used.
 	if field=="_size" and s.has(key+"_tall") and s[key+"_tall"]==0:
 		s[key+"_tall"] = s[key+"_size"]
@@ -356,9 +375,6 @@ func act(id):
 			r.number = r.source<3
 			s[key+"_visible"] = true
 			s.meters.append(r)
-		elif typeof(id)==TYPE_INT:
-			editor.focus_section(kind)
-			s[key+"_design"] = id
 		elif id in KINDS:
 			kind = id
 		elif id in ["one","two"]:
@@ -372,38 +388,34 @@ func act(id):
 				if field.begins_with(key+"_") and not field in [key+"_x",key+"_y"]:
 					s[field] = initial[field]
 	elif tab == "style":
-		if not id in INKS:
+		if not id in INKS and id!="reset":
 			s.native_bars = false
 		if id in INKS:
 			ink = id
 		elif id == "reset":
 			var initial = editor.host.defaults()
 			for field in ["trail","trail_color","gradient","end1","end2","pulse","threshold","healing","decay","hp_light","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]:
-				s[field] = initial[field]
+				var value = 0 if field=="hp_glass" and s.shape==3 else initial[field]
+				if s[field]!=value:
+					s[field] = value
+					s.native_bars = false
 		else:
-			need_shape(id)
 			s[id] = actions[id].pressed
 			if s[id]:
 				start_pulse(id)
 	else:
 		match id:
-			"folder":
-				OS.shell_open(ProjectSettings.globalize_path(editor.host.library.FOLDER))
-			"reload":
-				editor.host.library.cached.clear()
-				reload()
-				status.text = "Folder refreshed."
-			"normal":
-				s.image = ""
-				status.text = "Game artwork restored."
 			"export":
-				code.text = editor.host.library.encode(s)
+				code.text = editor.host.library.pack(s)
 				OS.clipboard = code.text
 				status.text = "Copied the active preset."
+				if not "\"art\":" in code.text and not editor.host.library.art_names(s).empty():
+					status.text = "Copied without its PNGs. They are too large for a code or missing. Share those files too."
 			"import":
-				var imported = editor.host.library.decode(code.text.strip_edges(),editor.host)
+				var imported = editor.host.library.unpack(code.text.strip_edges(),editor.host)
 				if imported == null:
 					status.text = "Invalid preset. No changes made."
+					sync()
 					return
 				editor.profiles[editor.index] = imported
 				editor.host.settings = imported
@@ -437,11 +449,6 @@ func sync():
 			return
 		actions.visible.set_pressed_no_signal(s[key+"_visible"])
 		label.text = "P"+str(side)+"  /  "+NAMES[KINDS.find(kind)]+" color"
-		var looks = ["Default","Slanted","Segmented"] if kind in ["burst","super"] else ["Default","Icon strip","Charge gauge"]
-		for i in range(3):
-			actions[i].visible = kind!="name"
-			actions[i].text = looks[i]
-			actions[i].disabled = kind!="name" and i==s[key+"_design"]
 		fmenu.visible = kind == "name"
 		inputs._outline.visible = kind == "name"
 		inputs._tall.visible = kind in ["burst","super"]
@@ -453,17 +460,22 @@ func sync():
 			if s.has(key+field):
 				inputs[field].set_value(s[key+"_size"] if field=="_tall" and s[key+field]==0 else s[key+field])
 	elif tab == "style":
+		bar_defaults()
+		fill_art.show_name(s.image)
+		editor.frame_art.show_name(s.frame_image)
+		editor.arrange_bar()
 		arrange()
 		for id in INKS:
 			actions[id].disabled = id == ink
 		for id in ["trail","pulse","healing","gradient","frame_tint","hp_follow","low_tint","pulse_tint","pulse_frame"]:
 			actions[id].set_pressed_no_signal(s[id])
 		for field in inputs:
-			inputs[field].set_value(s[field])
+			inputs[field].set_value(shown(field))
 	else:
-		image_list.select(names.find(s.image)+1)
-		if s.image != "" and editor.host.library.texture(s.image) == null:
-			status.text = "Missing PNG. Using game artwork until the file is available."
+		art_note.visible = not editor.host.library.art_names(s).empty()
+		var y = 112 if art_note.visible else 94
+		status.rect_position.y = y
+		rect_min_size.y = y if status.text.empty() else y+44
 	if wheel != null:
 		wheel.set_color(s[ink])
 	syncing = false

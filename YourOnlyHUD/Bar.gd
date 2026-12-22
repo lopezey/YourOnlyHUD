@@ -17,6 +17,8 @@ var extent
 const Paint = preload("res://YourOnlyHUD/Paint.gd")
 var art = {}
 var custom_image
+# The player's own frame, drawn behind the fill in place of the frame lines.
+var frame_art
 var glow_amount = 0.0
 var wave = -1.0
 var mask_key = ""
@@ -57,10 +59,21 @@ void fragment(){
 		layers.append(progress)
 	set_process(false)
 
-# A thick frame around the game's bar is drawn, as stretching its artwork
-# leaves gaps in the corners. The empty part stays see-through like the game's.
+# The game's artwork cannot take a thick or spaced frame, a highlight or a
+# background. The same bar is drawn instead, and its shape settings stay as is.
 var traced_key = ""
 var traced = ""
+
+func beyond_art(s,under):
+	if s.shape==3:
+		return false
+	if s.frame and under==null and (s.thickness>1 or s.hp_gap>1):
+		return true
+	return s.hp_light>0 or s.low_tint or s.pulse_tint or s.pulse_frame or (s.hp_glass>0 and not clear_back(s))
+
+# The empty part is see-through until its color or opacity is changed.
+static func clear_back(s):
+	return s.shape!=3 and s.hp_glass==100 and s.hp_back==Color("10171e")
 
 func outlined(settings,w,h):
 	var copy = settings.duplicate()
@@ -70,28 +83,26 @@ func outlined(settings,w,h):
 		traced_key = token
 	copy.mask = traced
 	copy.shape = 3
-	copy.hp_gap = 1
-	copy.hp_glass = 0
-	copy.hp_light = 0
-	copy.low_tint = false
-	copy.pulse_tint = false
-	copy.pulse_frame = false
+	copy.hp_gap = max(1,settings.hp_gap)
+	if clear_back(settings):
+		copy.hp_glass = 0
 	return copy
 
-func configure(settings,player,image=null):
+func configure(settings,player,image=null,under=null):
 	opts = settings
+	frame_art = under
 	side = player
 	var suffix = "2" if side == 2 and not opts.mirror else ""
-	if opts.shape!=3 and opts.frame and opts.thickness>1:
+	if beyond_art(settings,under):
 		opts = outlined(settings,opts["width"+suffix],opts["height"+suffix])
 	stack.scale = Vector2(float(opts["width"+suffix])/FILL.get_width(),float(opts["height"+suffix])/FILL.get_height())
 	stack.position.y = -floor(opts["height"+suffix]/2.0)
 	var key = str(side)
 	var fill = opts["p"+key]
 	stack.visible = opts.shape!=3
+	extent = Vector2(opts["width"+suffix],opts["height"+suffix])
+	custom_image = image
 	if not stack.visible:
-		extent = Vector2(opts["width"+suffix],opts["height"+suffix])
-		custom_image = image
 		var token = str([extent,opts.mask,opts.hp_follow,opts.hp_gap,opts.thickness])
 		if token!=mask_key:
 			spans = preload("res://YourOnlyHUD/ShapeGrid.gd").runs(opts.mask,extent.x,extent.y)
@@ -121,7 +132,7 @@ func configure(settings,player,image=null):
 			var pad = Vector2.ONE*(i-3)/stack.scale
 			part.rect_position = -pad
 			part.rect_scale = Vector2.ONE+pad*2.0/FILL.get_size()
-			part.visible = opts.frame and i-3 < opts.thickness
+			part.visible = opts.frame and i-3 < opts.thickness and under==null
 	layers[0].visible = opts.trail
 	last = -1.0
 	heal = 0.0
@@ -167,12 +178,19 @@ func _process(delta):
 var last_prediction = -1.0
 
 func _draw():
-	if stack.visible or opts==null:
+	if opts==null:
 		return
 	var origin = Vector2(0,-floor(extent.y/2))
+	if frame_art!=null and opts.frame:
+		var size = frame_art.get_size()
+		if custom_image!=null:
+			size = (size*extent/custom_image.get_size()).round()
+		draw_texture_rect(frame_art,Rect2(origin+((extent-size)/2).floor(),size),false)
+	if stack.visible:
+		return
 	for rect in art.back:
 		draw_rect(Rect2(origin+rect.position,rect.size),Color(opts.hp_back.r,opts.hp_back.g,opts.hp_back.b,opts.hp_glass/100.0))
-	if opts.frame:
+	if opts.frame and frame_art==null:
 		var frame_tone = opts.edge if opts.frame_tint else Color("4d5d68")
 		if wave>=0 and opts.pulse_frame:
 			frame_tone = frame_tone.linear_interpolate(opts.frame_glow,0.3+0.7*wave)

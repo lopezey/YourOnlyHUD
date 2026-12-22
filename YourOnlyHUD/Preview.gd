@@ -380,7 +380,7 @@ func refresh():
 		var dx = (58 if use_gear else 71)+round(((234 if use_gear else 228)-w)/2.0)+s[host.position_key("inset",side)]
 		var x = dx if left else (640 if use_gear else 641)-dx
 		item.position = Vector2(x,(22 if use_gear else 28)+s[host.position_key("lift",side)])
-		item.configure(s,side,host.library.texture(s.image))
+		item.configure(s,side,host.library.texture(s.image),host.library.texture(s.frame_image))
 		item.values(hp_ratio,min(1.0,hp_ratio+0.12),-1)
 		if gear != null:
 			gear.get_node("P%d/Health" % side).visible = not custom
@@ -423,6 +423,7 @@ func refresh():
 					rect.position.x += rect.size.x-w
 				rect.size.x = w
 				elements.boxes[key] = rect
+		widgets.library = host.library
 		widgets.refresh(board,s.widgets,null,state,s.meters,portraits.centers)
 	else:
 		portraits.clear()

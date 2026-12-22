@@ -60,6 +60,10 @@ func refresh():
 	for i in range(buttons.size()):
 		buttons[i].add_color_override("font_color",Color("64d26b") if choice==i else Color.white)
 	revert.disabled = grid.data.mask==original
+	# A circle has neither, and they would replace a shape drawn by hand.
+	var plain = grid.data.mask==grid.slab(int(grid.dimensions.x),int(grid.dimensions.y))
+	slope.visible = choice!=6 and (choice>=0 or plain)
+	depth.visible = slope.visible
 	status.text = "%dx%d   " % [grid.dimensions.x,grid.dimensions.y]
 	status.text += "Pick a shape, or draw in Advanced" if choice<0 else "Use Advanced for details"
 

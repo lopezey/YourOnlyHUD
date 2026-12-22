@@ -17,12 +17,13 @@ func extra_name(source):
 
 const SOURCES = ["Health","Burst","Super","Air options","Free cancels","Super level","Combo hits","Combo damage","Round time","Decoration","Portrait"]
 const LIMIT = 12
-const LIMITS = {"x":[0,640],"y":[0,320],"width":[16,310],"height":[4,120],"segments":[1,24],"side":[1,2],"shape":[0,5],"source":[0,10],"cap":[1,99999],"light":[0,8],"gap":[0,4],"border":[0,4],"glass":[0,100],"center":[0,100],"font":[0,4],"text_size":[6,48],"text_x":[-160,160],"text_y":[-60,60],"unit":[0,2],"notice":[-40,120],"notch":[0,99],"pulse":[0,3],"pulse_hp":[5,80],"pulse_level":[1,9]}
+const LIMITS = {"x":[0,640],"y":[0,320],"width":[16,310],"height":[4,120],"segments":[1,24],"side":[1,2],"shape":[0,6],"source":[0,10],"cap":[1,99999],"light":[0,8],"gap":[0,4],"border":[0,4],"glass":[0,100],"center":[0,100],"font":[0,4],"text_size":[6,48],"text_x":[-160,160],"text_y":[-60,60],"unit":[0,2],"notice":[-40,120],"notch":[0,99],"pulse":[0,3],"pulse_hp":[5,80],"pulse_level":[1,9]}
 const Grid = preload("res://YourOnlyHUD/ShapeGrid.gd")
-const TEMPLATE = {"mask":Grid.START,"x":320,"y":116,"width":118,"height":12,"segments":4,"side":1,"shape":0,"source":0,"cap":10,"label":"","color":"61deff","back":"172131","number":true,"reverse":false,"light":0,"shine":"ffffff","gap":0,"border":0,"edge":"4d5d68","glass":100,"follow":true,"icons":false,"ready":false,"live":false,"alt":"ff8a1c","behind":false,"center":0,"font":0,"text_size":10,"text_x":0,"text_y":0,"text":"ffffff","unit":0,"notice":0,"notch":0,"pulse":0,"pulse_hp":25,"pulse_level":1,"glow":"ffd415"}
+const TEMPLATE = {"mask":Grid.START,"x":320,"y":116,"width":118,"height":12,"segments":4,"side":1,"shape":0,"source":0,"cap":10,"label":"","color":"61deff","back":"172131","number":true,"reverse":false,"light":0,"shine":"ffffff","gap":0,"border":0,"edge":"4d5d68","glass":100,"follow":true,"icons":false,"ready":false,"live":false,"alt":"ff8a1c","behind":false,"center":0,"font":0,"text_size":10,"text_x":0,"text_y":0,"text":"ffffff","unit":0,"notice":0,"notch":0,"pulse":0,"pulse_hp":25,"pulse_level":1,"glow":"ffd415","image":"","under":""}
 # Rows saved before these existed get the defaults.
-const ADDED = ["mask","light","shine","gap","border","edge","glass","follow","icons","ready","live","alt","behind","center","font","text_size","text_x","text_y","text","unit","notice","notch","pulse","pulse_hp","pulse_level","glow"]
+const ADDED = ["mask","light","shine","gap","border","edge","glass","follow","icons","ready","live","alt","behind","center","font","text_size","text_x","text_y","text","unit","notice","notch","pulse","pulse_hp","pulse_level","glow","image","under"]
 var nodes = []
+var library
 
 const KINDS = ["","burst","super","air","cancel","","","","timer","","page"]
 func meter_home(source,side,gear):
@@ -80,6 +81,9 @@ func valid(rows,bound=false):
 			elif key=="mask":
 				if not Grid.valid(v):
 					return false
+			elif key in ["image","under"]:
+				if v!="" and not preload("res://YourOnlyHUD/Presets.gd").valid_name(v):
+					return false
 			elif key == "label":
 				if v.length()>20 or "\n" in v or "\r" in v:
 					return false
@@ -108,6 +112,7 @@ func refresh(parent,rows,game,state=null,meters=[],faces={}):
 		clear()
 		for row in rows:
 			var n = preload("res://YourOnlyHUD/Widget.gd").new()
+			n.library = library
 			parent.add_child(n)
 			nodes.append(n)
 	for i in range(rows.size()):

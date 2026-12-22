@@ -24,6 +24,9 @@ var alert = false
 var type
 var pulsing = false
 var wave = 0.0
+# The player's own pictures: the fill, or the whole piece, and what is behind it.
+var library
+var pics = [null,null]
 
 func field(f,k,default_value=0):
 	var v = f.get(k)
@@ -105,7 +108,7 @@ func render(row,f,state,game,title,test=-1.0):
 	if quiet:
 		text = ""
 		second = ""
-	var key = str([row.hash(),fill,text,second,held,slots,level,alert,charges,pulsing]).hash()
+	var key = str([row.hash(),fill,text,second,held,slots,level,alert,charges,pulsing,library.stamp if library!=null else 0]).hash()
 	if cfg!=null and stamp==key:
 		return
 	stamp = key
@@ -114,6 +117,9 @@ func render(row,f,state,game,title,test=-1.0):
 		spans = preload("res://YourOnlyHUD/ShapeGrid.gd").runs(row.mask,row.width,row.height)
 		art = Paint.build(spans,row.width,row.height,row.follow,row.gap,row.border,Paint)
 		art.key = shaped
+	pics = [null,null]
+	if row.shape==6 and library!=null:
+		pics = [library.texture(row.image),library.texture(row.under)]
 	cfg = row.duplicate()
 	position = Vector2(row.x,row.y)
 	ink = Color(row.alt if alert and row.source!=8 else row.color)
@@ -166,15 +172,44 @@ func fill_rects(list,origin,tone):
 	for rect in list:
 		draw_rect(Rect2(origin+rect.position,rect.size),tone)
 
+# The player's own PNGs, in their own colors. The frame keeps its size next to
+# the fill, so both can be drawn at the scale they were made for.
+func draw_pictures(glow):
+	var tint = ink if alert and cfg.source!=8 else Color.white
+	if pulsing and cfg.pulse!=2:
+		tint = tint.linear_interpolate(glow,wave)
+	var size = Vector2(cfg.width,cfg.height)
+	var whole = cfg.source>=8
+	var fill = null if charges else pics[0]
+	if pics[1]!=null and not whole:
+		var behind = size if fill==null else (pics[1].get_size()*size/fill.get_size()).round()
+		draw_texture_rect(pics[1],Rect2(-(behind/2).floor(),behind),false,Color.white.linear_interpolate(glow,wave) if pulsing and cfg.pulse>1 else Color.white)
+	if fill==null:
+		return
+	var area = Rect2(-(size/2).floor(),size)
+	if whole:
+		draw_texture_rect(fill,area,false,tint)
+		return
+	if pics[1]==null:
+		draw_texture_rect(fill,area,false,Color(0.25,0.25,0.25))
+	var shown = round(size.x*ratio)
+	if shown>0:
+		area.size.x = shown
+		draw_texture_rect_region(fill,area,Rect2(0,0,fill.get_width()*shown/size.x,fill.get_height()),tint)
+
 func draw_charges():
 	var icon = AIR if cfg.source==3 else CANCEL
+	var step = 13
+	if pics[0]!=null:
+		icon = pics[0]
+		step = icon.get_width()+1
 	var spent = Color("475363")
 	if slots>4:
-		draw_texture(icon,Vector2(-15,-floor(icon.get_height()/2)),Color.white if held>0 else spent)
+		draw_texture(icon,Vector2(-2-step,-floor(icon.get_height()/2)),Color.white if held>0 else spent)
 		draw_string(font,Vector2(0,4),"x"+str(held))
 		return
 	for i in range(slots):
-		var x = round((i-(slots-1)*0.5)*13)*(-1 if cfg.reverse else 1)
+		var x = round((i-(slots-1)*0.5)*step)*(-1 if cfg.reverse else 1)
 		draw_texture(icon,Vector2(x,0)-(icon.get_size()/2).ceil(),Color.white if i<held else spent)
 
 func plate(x,y,w,h,skew,tone):
@@ -229,6 +264,8 @@ func _draw():
 					draw_notch(origin)
 		if cfg.center>0:
 			draw_circle(Vector2.ZERO,min(w,h)*cfg.center/200.0,back)
+	elif cfg.shape==6 and (pics[0]!=null or pics[1]!=null):
+		draw_pictures(glow)
 	elif cfg.shape!=4:
 		var skew = min(h*0.45,w/4) if cfg.shape==1 else 0
 		var left = -floor((w+skew)/2)

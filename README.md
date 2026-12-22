@@ -22,6 +22,7 @@ Move it, resize it, recolor it, or draw your own from scratch.
 - **Drag and resize in the preview:** move elements around, pull their edges to resize them, and link P1 and P2.
 - **Effects:** low HP colors, pulsing, damage trails, highlights, gradients, notches and segments.
 - **Extra elements:** add decorations, combo hits, combo damage or the Super level by itself.
+- **Your own art:** use PNGs you drew for the health bar, meters, timer, portrait frames and icons.
 - **Undo and redo:** Ctrl+Z and Ctrl+Y work across the editor.
 - **Save and share:** keep a library of styles, copy them as codes, or upload them to the Workshop from the game.
 

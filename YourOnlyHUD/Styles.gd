@@ -6,15 +6,10 @@ var buttons = {}
 var list
 var rows = []
 var status
-var files
-var file_button
-var file_row
+var remove
 var ask
-var ask_action = ""
+var doomed = null
 var current = ""
-var off = {}
-var sort = FileManager.SortMode.DATE
-var inverted = false
 var review
 var preview
 var confirm_text
@@ -53,138 +48,56 @@ func setup(editor,_id):
 	review.hide()
 	refresh()
 
-# The same window the character list uses, pointed at the HUD styles folder.
-func setup_files(top,screen):
-	file_button = top.get_node("FileManagerButton")
-	file_button.set_pressed_no_signal(false)
-	file_button.connect("toggled",self,"show_files")
-	file_row = screen.get_node("FMRow").duplicate(0)
-	ui.window.add_child(file_row)
-	file_row.hide()
-	file_row.get_node("Sorter").text = FileManager.sort_label(sort)
-	file_row.get_node("Sorter").connect("pressed",self,"next_sort")
-	file_row.get_node("SortInvert").set_pressed_no_signal(false)
-	file_row.get_node("SortInvert").connect("toggled",self,"invert")
-	file_row.get_node("AllOnButton").connect("pressed",self,"all_styles",[true])
-	file_row.get_node("AllOffButton").connect("pressed",self,"all_styles",[false])
-	files = preload("res://filemanager/FileManagerInterface.tscn").instance()
-	files.connect("get_data_requested",self,"list_data")
-	files.connect("apply_data_requested",self,"apply_list")
-	files.connect("get_listed_requested",self,"listed_paths")
-	files.connect("folder_updated",self,"files_changed")
-	files.connect("file_deleted",self,"files_changed")
-	add_child(files)
-	var box = files.get_node("%Window")
-	box.margin_left = 150
-	box.margin_right = 290
-	files.get_node("%Close").hide()
-	# Ask before the shared window's delete buttons remove any style.
-	for item in [["DeleteFile","_on_delete_file_pressed"],["DeleteListed","_on_delete_listed_pressed"],["DeleteFolder","_on_delete_folder_pressed"]]:
-		var b = files.get_node("%"+item[0])
-		b.disconnect("pressed",files,item[1])
-		b.connect("pressed",self,"ask_delete",[item[1]])
+# Takes the place of the character list's file manager in the top bar.
+func setup_delete(top):
+	var spot = top.get_node("FileManagerButton")
+	remove = Button.new()
+	remove.text = "delete"
+	remove.connect("pressed",self,"ask_delete")
+	top.add_child_below_node(spot,remove)
+	top.remove_child(spot)
+	spot.queue_free()
+	ui.hint(remove)
 	ask = preload("res://YourOnlyHUD/Ask.gd").new()
 	ui.add_child(ask)
 	ask.build("Delete style","delete")
 	ask.connect("confirmed",self,"delete_confirmed")
-	files.setup("YourOnlyHUD/styles",PoolStringArray([".yoh",".ymhpack"]),false)
 
-func show_files(on):
-	if on:
-		files._on_open_pressed()
-	else:
-		files._on_close_pressed()
-	file_button.set_pressed_no_signal(on)
-	file_row.visible = on
+func is_current(row):
+	return row.data.title == host.settings.title and (current == "" or current == row.path)
+
+# The saved style on screen. The built-in ones and Workshop styles are not files
+# of the player's to delete, and two styles of one name need a click to tell apart.
+func deletable():
+	var found = null
 	for row in rows:
-		if row.has("toggle"):
-			row.toggle.visible = on
+		if is_current(row):
+			if found != null:
+				return null
+			found = row
+	if found == null or found.get("builtin",false) or found.id != 0:
+		return null
+	return found
 
-func ask_delete(method):
-	var target = ""
-	if method == "_on_delete_file_pressed":
-		for row in rows:
-			if row.has("toggle") and row.path == files.cur_item_path:
-				target = '"'+row.data.title+'"'
-		if target == "":
-			files.printer.text = "Select a saved style first."
-			return
-	else:
-		var count = 0
-		if method == "_on_delete_folder_pressed":
-			count = FileManager.scan_directory_for_files(files.dir_path,files.ext_names,true).size()
-			target = "every file in the HUD styles folder ("+str(count)+")"
-		else:
-			for data in files.loaded_lists:
-				if data.get("list_name","") == files.cur_list_name:
-					var result = {}
-					listed_paths(data,result)
-					count = result.paths.size()
-			target = str(count)+(" style" if count == 1 else " styles")+" turned on in this list"
-		if count == 0:
-			files.printer.text = "No styles to delete."
-			return
-	ask_action = method
-	ask.open("Delete "+target+"?\nThis cannot be undone.")
+func ask_delete():
+	doomed = deletable()
+	if doomed != null:
+		ask.open("Delete \""+doomed.data.title+"\"?\nThis cannot be undone.")
 
 func delete_confirmed():
-	files.call(ask_action)
+	var row = doomed
+	doomed = null
+	if row == null:
+		return
+	if Directory.new().remove(row.path) != OK:
+		ui.notice.text = "Could not delete "+row.data.title+"."
+		return
+	refresh()
+	ui.notice.text = "Deleted "+row.data.title+"."
 
-func close_files():
+func close_ask():
 	if ask != null:
 		ask.hide()
-	if files != null and file_button.pressed:
-		show_files(false)
-
-func next_sort():
-	sort = FileManager.next_sort_mode(sort)
-	file_row.get_node("Sorter").text = FileManager.sort_label(sort)
-	refresh()
-
-func invert(on):
-	inverted = on
-	refresh()
-
-func file_key(row):
-	return row.path.get_file().get_basename()
-
-func toggle_style(on,row):
-	if on:
-		off.erase(file_key(row))
-	else:
-		off[file_key(row)] = true
-	files.persist_selected_list()
-
-func all_styles(on):
-	off.clear()
-	for row in rows:
-		if row.has("toggle") and not on:
-			off[file_key(row)] = true
-	refresh()
-	files.persist_selected_list()
-
-func list_data(_use_default,result):
-	var data = {"active":[],"inactive":[]}
-	for row in rows:
-		if row.has("toggle"):
-			data["inactive" if off.has(file_key(row)) else "active"].append(file_key(row))
-	result["data"] = data
-
-func apply_list(data):
-	off.clear()
-	for key in data.get("inactive",[]):
-		off[key] = true
-	refresh()
-
-func listed_paths(data,result):
-	var paths = PoolStringArray()
-	for row in rows:
-		if row.has("toggle") and file_key(row) in data.get("active",[]):
-			paths.append(row.path)
-	result["paths"] = paths
-
-func files_changed(_path):
-	refresh()
 
 func refresh():
 	for old in list.get_children():
@@ -202,8 +115,8 @@ func refresh():
 	var items = []
 	for row in exchange.local_rows(host)+exchange.subscribed(host):
 		var path = row.path if row.id == 0 else row.path.plus_file(exchange.FILE_NAME)
-		items.append({"name":row.data.title,"path":path,"active":not off.has(file_key(row)),"row":row})
-	for item in FileManager.sort_items(items,sort,inverted):
+		items.append({"name":row.data.title,"path":path,"row":row})
+	for item in FileManager.sort_items(items,FileManager.SortMode.DATE,false):
 		rows.append(item.row)
 	var screen = host.main.get_node("%CustomizationScreen")
 	for row in rows:
@@ -215,12 +128,6 @@ func refresh():
 		row.button = screen.generateButton(caption)
 		row.button.connect("pressed",self,"select",[row])
 		line.add_child(row.button)
-		if row.id == 0 and not row.get("builtin",false):
-			row.toggle = screen.generateButton("",false,1)
-			row.toggle.set_pressed_no_signal(not off.has(file_key(row)))
-			row.toggle.visible = file_button != null and file_button.pressed
-			row.toggle.connect("toggled",self,"toggle_style",[row])
-			line.add_child(row.toggle)
 		list.add_child(line)
 	rect_min_size.y = list.get_combined_minimum_size().y
 	mark_current()
@@ -228,8 +135,10 @@ func refresh():
 # Green marks the style loaded in the editor, like the character list.
 func mark_current():
 	for row in rows:
-		var on = row.data.title == host.settings.title and (current == "" or current == row.path)
-		row.button.add_color_override("font_color",Color("55ff55") if on else Color.white)
+		row.button.add_color_override("font_color",Color("55ff55") if is_current(row) else Color.white)
+	if remove != null:
+		remove.disabled = deletable() == null
+		remove.set_meta("hint","Select one of your saved styles to delete it" if remove.disabled else "Delete the selected style")
 
 func select(row,asked=false):
 	if row.data.base_hud == 2 and not host.bridge.installed():
@@ -243,7 +152,6 @@ func select(row,asked=false):
 		ui.notice.text = "Could not read the style image."
 		return
 	current = row.path
-	files.cur_item_path = row.path if row.has("toggle") else ""
 	ui.title.text = "" if row.get("builtin",false) else s.title
 	load_style(s)
 	ui.notice.text = "Loaded "+s.title+". Save to use it in matches."
@@ -293,7 +201,7 @@ func prepare_preview():
 	if capturing or exchange.busy:
 		return
 	capturing = true
-	close_files()
+	close_ask()
 	ui.rename_settings(ui.title.text.strip_edges())
 	ui.window.hide()
 	ui.dummy.modulate.a = 1

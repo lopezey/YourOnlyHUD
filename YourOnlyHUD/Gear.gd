@@ -1,9 +1,5 @@
 extends Reference
 # 0 follows installed mods, 1 selects vanilla, 2 requests GearHUD.
-# Older styles carry these. They still load, but no longer change GearHUD.
-const FLAGS = ["round_start","counter","ko","super","burst","parry","cancel","whiff","advantage","last_moves","restore_fighter_hud","character_select"]
-const CHOICES = ["combo_style","combo_scale","popup_style","character_select_style"]
-const VALUES = [["Classic combos","Strive combos"],["Always scale","Scale in replays","No scaling"],["Outlined callouts","Compact bands"],["Strive select","GGXX wheel","Xrd Rev 2"]]
 var adapter
 var original_enabled = true
 var last_mode = -1
@@ -11,15 +7,9 @@ var last_mode = -1
 func defaults(s):
 	s.base_hud = 0
 	s.native_bars = false
-	s.gear_override = false
-	for key in FLAGS:
-		s["gear_"+key] = key != "restore_fighter_hud"
-	for key in CHOICES:
-		s["gear_"+key] = 1 if key == "combo_style" else 0
-	s.gear_counter_flash = 100
 	return s
 
-const BAR_FIELDS = ["width","height","inset","lift","width2","height2","inset2","lift2","shape","mask","p1","p2","prediction","frame","trail","trail_color","gradient","end1","end2","thickness","edge","frame_tint","pulse","threshold","healing","decay","image","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]
+const BAR_FIELDS = ["width","height","inset","lift","width2","height2","inset2","lift2","shape","mask","p1","p2","prediction","frame","trail","trail_color","gradient","end1","end2","thickness","edge","frame_tint","pulse","threshold","healing","decay","image","frame_image","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]
 
 func active(s):
 	return installed() and (s.base_hud==2 or (s.base_hud==0 and adapter.enabled))

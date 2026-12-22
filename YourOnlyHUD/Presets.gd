@@ -1,6 +1,9 @@
 extends Reference
 const FOLDER = "user://YourOnlyHUD/textures/"
 const PREFIX = "YOH1:"
+const MOST = 262144
+# Changes when files are read again, so drawn elements know to redraw.
+var stamp = 0
 var cached = {}
 
 func files():
@@ -18,7 +21,7 @@ func files():
 	names.sort()
 	return names
 
-func valid_name(n):
+static func valid_name(n):
 	return n.length() <= 128 and n == n.get_file() and n.find(":") < 0 and n.get_extension().to_lower() == "png"
 
 func texture(n):
@@ -26,26 +29,104 @@ func texture(n):
 		return null
 	if cached.has(n):
 		return cached[n]
+	# Missing files are remembered too, or every frame would look for them.
 	var tex = read_png(FOLDER+n)
-	if tex != null:
-		if cached.size() >= 8:
-			cached.clear()
-		cached[n] = tex
+	if cached.size() >= 64:
+		cached.clear()
+	cached[n] = tex
 	return tex
+
+func forget():
+	cached.clear()
+	stamp += 1
+
+# Every PNG a style uses.
+func art_names(s):
+	var out = []
+	var all = [s.image,s.frame_image]
+	for row in s.widgets+s.meters:
+		if row.shape==6:
+			all += [row.image,row.under]
+	for n in all:
+		if n!="" and not n in out:
+			out.append(n)
+	return out
+
+func rename_art(s,names):
+	for k in ["image","frame_image"]:
+		s[k] = names.get(s[k],s[k])
+	for row in s.widgets+s.meters:
+		for k in ["image","under"]:
+			row[k] = names.get(row[k],row[k])
+
+# Keep a picture that came with a style. The same picture is only stored once.
+func keep_art(tex,wanted):
+	var bytes = tex.get_data().save_png_to_buffer()
+	var ctx = HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(bytes)
+	var name = wanted.get_basename().left(60)+"_"+ctx.finish().hex_encode().left(8)+".png"
+	var f = File.new()
+	if not f.file_exists(FOLDER+name):
+		Directory.new().make_dir_recursive(FOLDER)
+		if f.open(FOLDER+name,File.WRITE)!=OK:
+			return ""
+		f.store_buffer(bytes)
+		f.close()
+		cached.erase(name)
+		stamp += 1
+	return name
+
+# A code to share, with its pictures inside when they fit.
+func pack(s):
+	var art = {}
+	for n in art_names(s):
+		var tex = texture(n)
+		if tex!=null:
+			art[n] = Marshalls.raw_to_base64(tex.get_data().save_png_to_buffer())
+	var plain = encode(s)
+	if art.empty():
+		return plain
+	var full = plain.substr(0,plain.length()-1)+",\"art\":"+JSON.print(art)+"}"
+	return full if full.length()<=MOST else plain
+
+func unpack(text,host):
+	var s = decode(text,host)
+	if s==null:
+		return null
+	var art = JSON.parse(text.substr(PREFIX.length())).result.get("art")
+	if not art is Dictionary:
+		return s
+	var names = {}
+	for n in art_names(s):
+		if not art.get(n) is String:
+			continue
+		var tex = from_bytes(Marshalls.base64_to_raw(art[n]))
+		var mine = texture(n)
+		if tex==null or (mine!=null and mine.get_data().get_data()==tex.get_data().get_data()):
+			continue
+		var kept = keep_art(tex,n)
+		if kept!="":
+			names[n] = kept
+	rename_art(s,names)
+	return s
 
 func read_png(path):
 	var f = File.new()
 	if f.open(path,File.READ) != OK:
 		return null
-	f.endian_swap = true
-	var valid = f.get_len() >= 24 and f.get_len() <= 4194304 and f.get_32() == 0x89504e47 and f.get_32() == 0x0d0a1a0a
-	f.seek(16)
-	if not valid or f.get_32() > 2048 or f.get_32() > 2048:
-		f.close()
-		return null
-	f.seek(0)
-	var bytes = f.get_buffer(f.get_len())
+	var bytes = f.get_buffer(f.get_len()) if f.get_len()<=4194304 else PoolByteArray()
 	f.close()
+	return from_bytes(bytes)
+
+# Check the size in the header before unpacking anything.
+func from_bytes(bytes):
+	if bytes.size()<24 or bytes.size()>4194304 or bytes.subarray(0,7).hex_encode()!="89504e470d0a1a0a":
+		return null
+	for at in [16,20]:
+		var length = bytes[at]*16777216+bytes[at+1]*65536+bytes[at+2]*256+bytes[at+3]
+		if length<1 or length>2048:
+			return null
 	var img = Image.new()
 	if img.load_png_from_buffer(bytes) != OK:
 		return null
@@ -61,7 +142,7 @@ func encode(settings):
 	return PREFIX + JSON.print(out)
 
 func decode(text,host):
-	if text.length() > 262144 or not text.begins_with(PREFIX):
+	if text.length() > MOST or not text.begins_with(PREFIX):
 		return null
 	var result = JSON.parse(text.substr(PREFIX.length()))
 	if result.error != OK or typeof(result.result) != TYPE_DICTIONARY:
@@ -73,7 +154,7 @@ func decode(text,host):
 	s.hp_follow = src.has("hp_follow")
 	for k in s:
 		if not src.has(k):
-			if k in ["pulse_tint","pulse_frame","pulse_color","frame_glow","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","base_hud","native_bars","widgets","meters","links","mask","trail_color"] or k.begins_with("gear_") or k.ends_with("_design") or k.ends_with("_tall"):
+			if k in ["pulse_tint","pulse_frame","pulse_color","frame_glow","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","base_hud","native_bars","widgets","meters","links","mask","trail_color","frame_image"] or k.ends_with("_design") or k.ends_with("_tall"):
 				continue
 			return null
 		var v = src[k]

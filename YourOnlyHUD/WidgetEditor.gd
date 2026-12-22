@@ -6,6 +6,8 @@ var menu
 var source
 var shape
 var formats = {}
+var fill_art
+var frame_art
 var title
 var controls = {}
 var picker
@@ -60,9 +62,19 @@ func setup(editor,_id):
 		kinds.append(ui.host.widgets.extra_name(id))
 	source = options(details,kinds,5,0,139,"source")
 	options(details,["P1","P2"],147,0,77,"side").name = "Player"
-	shape = button(details,"Draw shape",5,19,84,5)
-	for i in range(3):
-		formats[i+2] = button(details,["Pips","Ring","Text"][i],91+i*45,19,43,i+2)
+	shape = button(details,"Draw shape",5,19,67,5)
+	for item in [["PNG",6,31],["Pips",2,34],["Ring",3,34],["Text",4,36]]:
+		formats[item[1]] = button(details,item[0],0,19,item[2],item[1])
+	var across = 74
+	for id in formats:
+		formats[id].rect_position.x = across
+		across += formats[id].rect_size.x+3
+	fill_art = ui.place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),details,5,59,219,16)
+	fill_art.setup(ui,"Fill","none")
+	fill_art.connect("picked",self,"set_art",["image"])
+	frame_art = ui.place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),details,5,78,219,16)
+	frame_art.setup(ui,"Frame","none",false)
+	frame_art.connect("picked",self,"set_art",["under"])
 	for id in TABS:
 		tabs[id] = button(details,TABS[id],5,38,50,"")
 		tabs[id].disconnect("pressed",self,"act")
@@ -74,6 +86,9 @@ func setup(editor,_id):
 	for item in [["number","Value"],["reverse","Reverse"],["follow","Slant fill"],["icons","Icons"],["ready","Only when ready"],["live","State color"],["behind","Behind HUD"]]:
 		controls[item[0]] = button(details,item[1],5,57,106,item[0],true)
 		toggles.append(item[0])
+	for item in [["follow","Leans the fill edge on slanted shapes"],["behind","Shows in preview and in matches"],["live","Changes color when low, ready or almost out of time"]]:
+		controls[item[0]].set_meta("hint",item[1])
+		ui.hint(controls[item[0]])
 	controls.unit = options(details,["Ticks","Seconds","Seconds and ticks"],5,57,219,"unit")
 	controls.pulse = options(details,["No pulse","Pulse fill","Pulse frame","Pulse fill and frame"],5,57,219,"pulse")
 	for item in [["width","Width"],["height","Height"],["segments","Segments"],["notch","Notch position (%)"],["pulse_hp","Pulse at HP (%)"],["pulse_level","Pulse at level"],["cap","Level / combo maximum"],["center","Center disc (%)"],["light","Highlight height"],["border","Frame thickness"],["gap","Frame gap"],["glass","Empty opacity (%)"],["text_size","Text size"],["text_x","Text X"],["text_y","Text Y"],["notice","Neutral / advantage Y"]]:
@@ -106,9 +121,34 @@ func setup(editor,_id):
 func open_page(id):
 	page = id
 	if row!=null:
-		rect_min_size.y = layout()
-		if ui.tool_pages.has("items"):
-			ui.fit_section(self)
+		fit(layout())
+
+# Every change of height goes through here, so the section around it follows and
+# the next one never covers the last rows.
+func fit(tall):
+	rect_min_size.y = tall
+	ui.fit_section(self)
+
+# Start at the size the picture was drawn, so its pixels stay even.
+func set_art(value,key):
+	if row==null:
+		return
+	row[key] = value
+	var tex = ui.host.library.texture(value)
+	var sizes = key=="image" if row.image!="" and not icon_art() else key=="under"
+	if tex!=null and sizes:
+		var most = ui.host.widgets.LIMITS
+		var size = tex.get_size()
+		var scale = max(1,max(ceil(most.width[0]/size.x),ceil(most.height[0]/size.y)))
+		scale = min(scale,min(most.width[1]/size.x,most.height[1]/size.y))
+		row.width = int(clamp(round(size.x*scale),most.width[0],most.width[1]))
+		row.height = int(clamp(round(size.y*scale),most.height[0],most.height[1]))
+	sync()
+	ui.request_preview()
+
+# Air Options and Free Cancels can use a picture for each charge.
+func icon_art():
+	return row.icons and row.source in [3,4]
 
 func place_toggles(show,y):
 	# Longer names on the Effects tab get a row each.
@@ -137,21 +177,30 @@ func place_flow(show,y):
 func layout():
 	var drawn = row.shape==5
 	var solid = row.source in SOLID
+	var own = row.shape==6
+	# Nothing drains in these, so there are no divisions or empty part to set.
+	var whole = solid or (drawn and row.center>0)
 	var show = {
 		"number":not solid,"reverse":true,"follow":drawn and not solid,
 		"icons":row.source in [2,3,4],"ready":row.source==1,"live":row.source in [0,1,2,8],
 		"behind":row.source!=10,"unit":row.source==8 and row.number,"width":row.shape!=4,"height":row.shape!=4,
-		"segments":(not solid or row.shape==2) and not row.shape in [3,4],"cap":row.source in [5,6,7],"center":drawn and (solid or row.source==8),
-		"light":drawn,"border":drawn,"gap":drawn,"glass":drawn,"text_size":true,"text_x":true,"text_y":true,"notice":timer
+		"segments":(not whole or row.shape==2) and not row.shape in [3,4,6],"cap":row.source in [5,6,7],"center":drawn and (solid or row.source==8),
+		"light":drawn,"border":drawn,"gap":drawn,"glass":drawn and (not whole or row.gap>0),"text_size":true,"text_x":true,"text_y":true,"notice":timer
 	}
-	show.notch = drawn and not solid
+	show.notch = drawn and not whole
+	# Free Cancels as icons have no fill. Air Options can still get one, as some
+	# characters have an air bar in place of charges.
+	var iconic = row.icons and row.source==4 and row.shape in [5,6]
+	if iconic:
+		for k in ["segments","notch","follow","number"]:
+			show[k] = false
 	show.pulse = row.source in [0,1,2,8,9,10]
 	show.pulse_hp = row.pulse>0 and row.source in [0,10]
 	show.pulse_level = row.pulse>0 and row.source==2
 	controls.icons.text = "Level art" if row.source==2 else "Icons"
 	inks.alt.text = {0:"Low HP",1:"Ready",2:"Has level",8:"Last 10s"}.get(row.source,"State")
 	inks.back.text = "Center" if solid else "Empty"
-	var visible_ink = {"color":true,"back":true,"shine":drawn,"edge":drawn,"alt":show.live,"text":row.shape!=4,"glow":show.pulse}
+	var visible_ink = {"color":not own and not iconic,"back":not own,"shine":drawn,"edge":drawn,"alt":show.live,"text":row.shape!=4,"glow":show.pulse}
 	show.font = true
 	tabs.effects.visible = show.ready or show.live or show.pulse
 	if page=="effects" and not tabs.effects.visible:
@@ -169,6 +218,16 @@ func layout():
 	if title.visible:
 		title.rect_position.y = y
 		y += 19
+	fill_art.visible = own and page=="size"
+	frame_art.visible = fill_art.visible and row.source<8
+	if fill_art.visible:
+		fill_art.caption = "Picture" if row.source>=8 else ("Icon" if icon_art() else "Fill")
+		fill_art.none = "game icon" if icon_art() else "none"
+		fill_art.show_name(row.image)
+		frame_art.show_name(row.under)
+		fill_art.rect_position.y = y
+		frame_art.rect_position.y = y+19
+		y += 38 if frame_art.visible else 19
 	if page=="size":
 		y = place_flow(show,y)
 	y = place_toggles(show,y)
@@ -178,7 +237,7 @@ func layout():
 			controls[k].rect_position.y = y
 			y += 19
 	if not visible_ink[ink]:
-		ink = "color"
+		ink = "text" if own else ("back" if iconic else "color")
 	var column = 0
 	for k in inks:
 		inks[k].visible = visible_ink[k] and page=="color"
@@ -225,7 +284,7 @@ func sync():
 		reset.text = "Draw shape" if row==null else "Restore style timer"
 		details.visible = row!=null
 		if row==null:
-			rect_min_size.y = 18
+			fit(18)
 			busy = false
 			return
 	var rows = [row] if bound else ui.host.settings.widgets
@@ -237,7 +296,7 @@ func sync():
 	duplicate_button.disabled = add.disabled or rows.empty()
 	reset.disabled = rows.empty()
 	details.visible = not rows.empty()
-	rect_min_size.y = 44
+	var tall = 44
 	row = null
 	if details.visible:
 		index = int(clamp(index,0,rows.size()-1))
@@ -257,10 +316,11 @@ func sync():
 			else:
 				controls[k].set_value(row[k])
 		limits()
-		rect_min_size.y = layout()
+		tall = layout()
 		picker.set_color(Color(row[ink]))
 	else:
 		menu.add_item("Nothing added yet")
+	fit(tall)
 	busy = false
 
 func act(id):
@@ -275,7 +335,7 @@ func act(id):
 		ui.host.settings.meters.append(r)
 		ui.sync()
 		return
-	if id in ["add","duplicate"] and not add.disabled:
+	if typeof(id)==TYPE_STRING and id in ["add","duplicate"] and not add.disabled:
 		var r = ui.host.widgets.fresh(ui,"widgets") if id=="add" else row.duplicate()
 		if id=="add":
 			r.side = ui.selected_side
@@ -286,13 +346,16 @@ func act(id):
 		index = rows.size()
 		rows.append(r)
 	elif row!=null:
-		if formats.has(id) or id==5:
+		if typeof(id)==TYPE_INT:
 			ui.focus_section("timer" if timer else (ui.host.widgets.KINDS[row.source] if bound else "widgets"))
 			# Nothing drawn yet: a plain or slanted bar becomes a drawing of itself.
 			if id==5 and row.shape!=5 and row.mask==ui.host.widgets.TEMPLATE.mask:
 				var skew = int(min(row.height*0.45,row.width/4.0)) if row.shape==1 else 0
 				row.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").slab(row.width,row.height,skew)
 			row.shape = id
+			# One pip shows nothing but full or empty.
+			if id==2 and row.segments==1 and not row.source in SOLID:
+				row.segments = 5
 			ui.sync()
 			return
 		if id=="delete":
@@ -303,6 +366,11 @@ func act(id):
 			rows.remove(index)
 		elif id in toggles:
 			row[id] = controls[id].pressed
+			if id=="icons":
+				# Icons sit in the middle, so the name moves above them.
+				if icon_art() and row.text_y==0:
+					row.text_y = -11
+				sync()
 		else:
 			ink = id
 	sync()
@@ -344,4 +412,6 @@ func change(v,key):
 		sync()
 	if key in ["width","segments"]:
 		limits()
+	elif key in ["gap","center"]:
+		fit(layout())
 	ui.request_preview()

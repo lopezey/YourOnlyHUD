@@ -44,6 +44,7 @@ func setup(editor):
 	hp = preload("res://YourOnlyHUD/Bar.gd").new()
 	art.add_child(hp)
 	widget = preload("res://YourOnlyHUD/Widget.gd").new()
+	widget.library = ui.host.library
 	art.add_child(widget)
 	face = ui.place(TextureRect.new(),art,-16,-16,32,32)
 	face.expand = true
@@ -78,9 +79,6 @@ func setup(editor):
 	large = ui.place(Button.new(),self,258,211,45,16)
 	small.text = "1x"
 	large.text = "2x"
-	var revert = ui.place(Button.new(),grid.simple,305,107,69,16)
-	revert.text = "Undo"
-	revert.connect("pressed",grid,"command",[2])
 	small.connect("pressed",self,"resize",[1])
 	large.connect("pressed",self,"resize",[2])
 
@@ -197,7 +195,8 @@ func refresh():
 	var title = "Health bar" if ui.managing else ui.tabs.get(ui.section(),"Health bar")
 	for child in art.get_children():
 		child.hide()
-	slider.visible = tab in ["items","widgets","bars","style"] and (tab!="items" or kind!="name")
+	# Set once: hiding it, even for a moment, drops a drag in progress.
+	slider.visible = tab in ["items","widgets","bars","style","timer"] and (tab!="items" or kind!="name")
 	small.visible = tab in ["page","items","widgets","bars","style"]
 	large.visible = small.visible
 	small.disabled = zoom==1
@@ -207,7 +206,6 @@ func refresh():
 	if tab=="timer":
 		row = ui.tool_pages.timer.row
 		header.text = "Timer"
-		slider.visible = true
 		small.show()
 		large.show()
 		if row==null:
@@ -235,7 +233,7 @@ func refresh():
 			art.scale = Vector2.ONE*min(zoom,144.0/min(120,row.width))
 		else:
 			var wide = row.width+(66 if row.icons and row.source==2 else 0)
-			art.scale = fitted(Vector2(wide,row.height)) if row.shape==5 else Vector2.ONE*min(zoom,365.0/wide)
+			art.scale = fitted(Vector2(wide,row.height)) if row.shape==5 else Vector2.ONE*min(zoom,min(365.0/wide,(145.0 if row.shape==6 else 365.0)/row.height))
 		return
 	if tab=="page":
 		var original = ui.dummy.get_node("%%P%dPortrait" % side)
@@ -271,7 +269,7 @@ func refresh():
 		header.text += "  (style bars in use)"
 	if tab in ["bars","style"] and (editing_bar or not s.native_bars):
 		var width = s[ui.host.position_key("width",side)]
-		hp.configure(s,side,ui.host.library.texture(s.image))
+		hp.configure(s,side,ui.host.library.texture(s.image),ui.host.library.texture(s.frame_image))
 		hp.scale.x = 1 if side==1 else -1
 		hp.position.x = -hp.scale.x*width/2
 		art.scale = fitted(Vector2(width,s[ui.host.position_key("height",side)])) if grid.full else Vector2.ONE*min(zoom,365.0/width)

@@ -204,6 +204,9 @@ func _ready():
 	for n in [look.inputs.thickness,look.inputs.hp_gap,look.actions.frame_tint]:
 		n.get_parent().remove_child(n)
 		bar_page.add_child(n)
+	frame_art = place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),bar_page,5,97,219,16)
+	frame_art.setup(self,"Frame","drawn lines")
+	frame_art.connect("picked",look,"set_art",["frame_image"])
 	picker = place(PickerScene.instance(),bar_page,6,97,218,144)
 	picker.color_spectrum.material = picker.color_spectrum.material.duplicate()
 	picker.connect("color_changed",self,"recolor")
@@ -261,7 +264,7 @@ func _ready():
 		hint(buttons[k])
 	tool_pages.style.actions.trail.set_meta("hint","Show recently lost HP behind the health bar")
 	hint(tool_pages.style.actions.trail)
-	tool_pages.styles.setup_files(top,screen)
+	tool_pages.styles.setup_delete(top)
 	dummy.toolbar.hide()
 	dummy.modulate.a = 0
 	prompt = preload("res://YourOnlyHUD/SavePrompt.gd").new()
@@ -276,7 +279,7 @@ func fit_section(page):
 	for id in meters:
 		if meters[id].designer==page:
 			meters[id].rect_min_size.y = 3+page.rect_min_size.y
-	if page==face_editor:
+	if page==face_editor and page.row!=null:
 		portrait_page.rect_min_size.y = 74+page.rect_min_size.y
 
 func fit_page(page):
@@ -311,6 +314,8 @@ func open_bar_tab(id):
 	sync()
 
 # Health bar, one tab at a time. Positions are in the narrow section width.
+var frame_art
+
 func arrange_bar():
 	var look = tool_pages.style
 	var y = 4
@@ -326,10 +331,12 @@ func arrange_bar():
 	y += 21
 	var rows = {
 		"size":[[controls.width],[controls.height],[buttons.native]],
-		"frame":[[buttons.frame,look.actions.frame_tint],[look.inputs.thickness],[look.inputs.hp_gap],[picker]],
+		"frame":[[buttons.frame,look.actions.frame_tint],[frame_art],[look.inputs.thickness],[look.inputs.hp_gap],[picker]] if frame_art.current=="" else [[buttons.frame],[frame_art]],
 		"color":[[buttons.p1,buttons.p2,buttons.prediction],[picker]]
 	}
-	picker.visible = bar_tab!="size"
+	for n in [look.actions.frame_tint,look.inputs.thickness,look.inputs.hp_gap]:
+		n.hide()
+	picker.visible = bar_tab=="color" or (bar_tab=="frame" and frame_art.current=="")
 	for id in rows:
 		for row in rows[id]:
 			for n in row:
@@ -506,6 +513,9 @@ func save_style():
 func changed(v,key):
 	if syncing:
 		return
+	# Resetting a slider that is already there is not an edit.
+	if host.settings[host.position_key(key,position_side)]==int(v):
+		return
 	if not key.begins_with("portrait_"):
 		host.settings.native_bars = false
 	host.settings[host.position_key(key,position_side)] = int(v)
@@ -521,7 +531,7 @@ func recolor(col):
 		preview()
 
 func toggle_preview():
-	tool_pages.styles.close_files()
+	tool_pages.styles.close_ask()
 	dummy.chooser.hide()
 	window.visible = not window.visible
 	dummy.modulate.a = 0 if window.visible else 1
@@ -688,7 +698,7 @@ func action(id):
 		return
 	if id in ["characters","manage_characters"]:
 		if is_instance_valid(customization):
-			tool_pages.styles.close_files()
+			tool_pages.styles.close_ask()
 			suspended = true
 			window.get_parent().hide()
 			customization.show()
@@ -818,9 +828,9 @@ func sync():
 	buttons.save.set_meta("hint","Use this HUD in matches and save it under the typed name")
 	style_panel.visible = managing
 	kind_row.visible = managing
-	tool_pages.styles.file_button.visible = managing
+	tool_pages.styles.remove.visible = managing
 	if not managing:
-		tool_pages.styles.close_files()
+		tool_pages.styles.close_ask()
 	dock.visible = not managing
 	buttons.styles.disabled = managing
 	buttons.hud.disabled = not managing
@@ -1087,7 +1097,12 @@ func placement(side):
 	var row = null
 	match tab:
 		"bars","style","":
-			return [s,host.position_key("inset",side),host.position_key("lift",side),Vector2.ZERO,host.LIMITS.inset,host.LIMITS.lift]
+			# GearHUD's own bar sits slightly off ours.
+			var rest = Vector2.ZERO
+			if host.bridge.active(s):
+				var gear = host.bridge.bar_look()
+				rest = Vector2(gear.inset,gear.lift)
+			return [s,host.position_key("inset",side),host.position_key("lift",side),rest,host.LIMITS.inset,host.LIMITS.lift]
 		"page":
 			return [s,"portrait_x"+suffix,"portrait_y"+suffix,Vector2.ZERO,host.LIMITS.portrait_x,host.LIMITS.portrait_y]
 		"items":
