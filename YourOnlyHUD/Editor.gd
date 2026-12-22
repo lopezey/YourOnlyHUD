@@ -40,7 +40,9 @@ var tool_pages = {}
 var bar_page
 var portrait_page
 var portrait_controls = {}
-var frame_menus = {}
+var frame_menu
+var frame_looks = []
+var face_tabs = {}
 var sample_frames = preload("res://YourOnlyHUD/Portraits.gd").new()
 var dragging = 0
 var origin = Vector2.ZERO
@@ -197,7 +199,7 @@ func _ready():
 	build_portraits()
 	slider(bar_page,"width","Width",2)
 	slider(bar_page,"height","Height",30)
-	button(bar_page,"frame","Frame",6,59,106,true)
+	button(bar_page,"frame","Visible",6,59,106,true)
 	button(bar_page,"bar_color","Bar color",5,79,72)
 	button(bar_page,"prediction","Prediction",80,79,76)
 	for item in [["size","Size"],["frame","Frame"],["color","Color"]]:
@@ -235,12 +237,17 @@ func _ready():
 			n.set_meta("player",1)
 	button(bar_page,"shape","Draw shape",6,264,218)
 	bar_page.rect_min_size.y = 283
-	button(portrait_page,"face_frame","Draw frame",6,74,218)
 	face_editor = place(preload("res://YourOnlyHUD/WidgetEditor.gd").new(),portrait_page,0,74,228,300)
 	face_editor.setup(self,"portrait")
-	for n in [buttons.face_frame,face_editor]:
+	frame_menu = place(OptionButton.new(),portrait_page,5,25,219,16)
+	frame_menu.connect("item_selected",self,"frame_change")
+	for id in ["size","frame","color","text","effects"]:
+		face_tabs[id] = place(Button.new(),portrait_page,5,4,50,15)
+		face_tabs[id].text = {"size":"Size","frame":"Frame","color":"Color","text":"Label","effects":"Effects"}[id]
+		face_tabs[id].connect("pressed",self,"open_face_tab",[id])
+	for n in face_tabs.values()+[frame_menu,face_editor]:
 		n.set_meta("player",0)
-	portrait_page.rect_min_size.y = 92
+	portrait_page.rect_min_size.y = 74
 	for group in groups.values():
 		layout_controls(group.content.get_child(0).get_child(0))
 	layout_controls(tool_pages.styles)
@@ -287,7 +294,61 @@ func fit_section(page):
 		if meters[id].designer==page:
 			meters[id].rect_min_size.y = 3+page.rect_min_size.y
 	if page==face_editor and page.row!=null:
-		portrait_page.rect_min_size.y = 74+page.rect_min_size.y
+		arrange_portrait()
+
+# Portrait, one tab at a time. Once a frame is drawn, the drawing fills the rest.
+var face_tab = "size"
+func open_face_tab(id):
+	face_tab = id
+	if face_editor.row!=null and id!="size":
+		face_editor.open_page("size" if id=="frame" else id)
+	sync()
+
+func arrange_portrait():
+	var row = face_editor.row if host.widgets.find_meter(host.settings.meters,selected_side,"page")!=null else null
+	face_tabs.color.visible = row!=null and face_editor.useful.color
+	face_tabs.effects.visible = row!=null and face_editor.useful.effects
+	face_tabs.text.visible = row!=null and face_editor.useful.text
+	if not face_tabs[face_tab].visible:
+		face_tab = "frame"
+	var count = 0
+	for id in face_tabs:
+		count += int(face_tabs[id].visible)
+	var wide = floor(194.0/count)
+	var x = 4
+	for id in face_tabs:
+		if face_tabs[id].visible:
+			face_tabs[id].rect_position = Vector2(x,4)
+			face_tabs[id].rect_size.x = wide-2
+			face_tabs[id].disabled = id==face_tab
+			x += wide
+	for n in portrait_page.get_children():
+		if n.get_meta("player")>0:
+			n.visible = n.get_meta("player")==selected_side and face_tab=="size"
+	frame_menu.visible = face_tab=="frame"
+	face_editor.visible = row!=null and face_tab!="size"
+	face_editor.rect_position.y = 42 if face_tab=="frame" else 23
+	var tall = 74 if face_tab=="size" else 44
+	if face_editor.visible:
+		tall = face_editor.rect_position.y+face_editor.rect_min_size.y
+	portrait_page.rect_min_size.y = tall
+
+# Without GearHUD there is no frame to start with, so there is nothing to turn off.
+func show_frames():
+	var row = host.widgets.find_meter(host.settings.meters,selected_side,"page")
+	var mode = host.settings["portrait_frame"+("" if selected_side==1 else "2")]
+	frame_looks = [["Default frame",0],["No frame",1]] if host.bridge.active(host.settings) else [["No frame",0]]
+	frame_looks += [["Dark panel",2],["Blue panel",3],["Drawn frame",-5],["Ring frame",-3],["PNG frame",-6]]
+	var now = mode
+	if row!=null:
+		now = -row.shape if row.shape in [3,6] else -5
+	elif mode==1 and not host.bridge.active(host.settings):
+		now = 0
+	frame_menu.clear()
+	for i in range(frame_looks.size()):
+		frame_menu.add_item(frame_looks[i][0])
+		if frame_looks[i][1]==now:
+			frame_menu.select(i)
 
 func fit_page(page):
 	var holder = page.get_parent()
@@ -401,12 +462,6 @@ func drawing(open):
 	if buttons.effects_shape.visible==bar:
 		buttons.effects_shape.visible = not bar
 		tool_pages.style.arrange()
-	var here = section()
-	for id in meters:
-		meters[id].designer.shape.disabled = open and here==id
-	tool_pages.timer.shape.disabled = open and here=="timer"
-	tool_pages.widgets.shape.disabled = open and here=="widgets"
-	face_editor.shape.disabled = open and here=="page"
 
 # One section is open at a time, unless "expand all" or "flat view" is used.
 var solo = true
@@ -482,10 +537,7 @@ func build_portraits():
 	for side in [1,2]:
 		var x = 6 if side == 1 else 236
 		var k = "" if side == 1 else "2"
-		var heading = Label.new()
-		heading.text = "Player " + str(side)
-		place(heading,portrait_page,x,5,80,14)
-		button(portrait_page,"portrait_visible"+k,"Visible",x+141,5,78,true)
+		button(portrait_page,"portrait_visible"+k,"Visible",x,24,106,true)
 		var row = 0
 		for field in ["portrait_size"]:
 			var control = SliderScene.instance()
@@ -494,21 +546,26 @@ func build_portraits():
 			control.max_value = host.LIMITS[field][1]
 			control.default_value = host.defaults()[field]
 			control.step = 1
-			portrait_controls[field+k] = place(control,portrait_page,x,24+row*28,218,25)
+			portrait_controls[field+k] = place(control,portrait_page,x,43+row*28,218,25)
 			control.connect("value_changed",self,"changed",[field+k])
 			row += 1
-		var menu = OptionButton.new()
-		for item in ["Default frame","No frame","Dark panel","Blue panel"]:
-			menu.add_item(item)
-		frame_menus[k] = place(menu,portrait_page,x,53,122,15)
-		menu.connect("item_selected",self,"frame_change",[k])
-		button(portrait_page,"restore"+k,"Reset P"+str(side),x+127,53,91)
-	
 
-func frame_change(mode,k):
-	if not syncing:
-		host.settings["portrait_frame"+k] = mode
-		preview()
+func frame_change(i):
+	if syncing:
+		return
+	var id = frame_looks[i][1]
+	var row = host.widgets.find_meter(host.settings.meters,selected_side,"page")
+	if id<0:
+		if row==null:
+			action("face_frame")
+		face_editor.act(-id)
+		return
+	host.settings["portrait_frame"+("" if selected_side==1 else "2")] = id
+	if row!=null:
+		host.settings.meters.erase(row)
+	sync()
+	if row!=null:
+		notice.text = "Your frame was removed. Undo brings it back"
 
 # Like the character screen, uploading needs a name.
 func name_changed(_text=""):
@@ -754,7 +811,11 @@ func action(id):
 		r.source = 10
 		r.side = selected_side
 		r.reverse = r.side==2
+		face_tab = "frame"
+		face_editor.page = "size"
 		focus_section("page")
+		# A drawn frame takes the place of the one the style has.
+		host.settings["portrait_frame"+("" if r.side==1 else "2")] = 1
 		host.settings.meters.append(r)
 		sync()
 		return
@@ -800,10 +861,6 @@ func action(id):
 		dragging = 0
 	elif id.begins_with("portrait_visible"):
 		host.settings[id] = buttons[id].pressed
-	elif id.begins_with("restore"):
-		var k = "2" if id == "restore2" else ""
-		for field in ["portrait_size","portrait_visible","portrait_frame"]:
-			host.settings[field+k] = host.defaults()[field]
 	elif id == "reset":
 		var label = host.settings.title
 		var base_id = host.settings.base_hud
@@ -872,16 +929,12 @@ func sync():
 	tool_pages.items.side = selected_side
 	for page in meters.values():
 		page.side = selected_side
-	for n in portrait_page.get_children():
-		n.visible = n.get_meta("player")==selected_side
 	var face_row = host.widgets.find_meter(host.settings.meters,selected_side,"page")
-	buttons.face_frame.visible = face_row==null
-	face_editor.visible = face_row!=null
-	portrait_page.rect_min_size.y = 92
+	show_frames()
+	face_editor.row = face_row
 	if face_row!=null:
-		face_editor.row = face_row
 		face_editor.sync()
-		portrait_page.rect_min_size.y = 74+face_editor.rect_min_size.y
+	arrange_portrait()
 	buttons.clone.disabled = tab in ["timer","widgets"]
 	
 	tool_pages.styles.sync()
@@ -899,8 +952,6 @@ func sync():
 			inspector.set_sample(65)
 		previous_tab = section()
 		scroll_to_tab()
-	for k in frame_menus:
-		frame_menus[k].select(host.settings["portrait_frame"+k])
 	for field in portrait_controls:
 		portrait_controls[field].set_value(host.settings[field])
 	for field in ["portrait_visible","portrait_visible2"]:

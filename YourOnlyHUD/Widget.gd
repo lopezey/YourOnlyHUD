@@ -238,7 +238,8 @@ func _draw():
 	var edge_tone = Color(cfg.edge).linear_interpolate(glow,0.3+0.7*wave) if pulsing and cfg.pulse>1 else Color(cfg.edge)
 	var w = cfg.width
 	var h = cfg.height
-	var count = cfg.segments
+	# Without its picture yet, a frame or decoration is a plain box.
+	var count = 1 if cfg.shape==6 and cfg.source>8 else cfg.segments
 	var direction = -1 if cfg.reverse else 1
 	draw_set_transform(Vector2.ZERO,0,Vector2(direction,1))
 	if cfg.shape==3:

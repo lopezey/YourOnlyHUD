@@ -4,8 +4,9 @@ var index = 0
 var busy = false
 var menu
 var source
-var shape
-var formats = {}
+var look
+var looks = []
+var portrait = false
 var fill_art
 var frame_art
 var size_note
@@ -25,6 +26,8 @@ var flow = []
 var toggles = []
 var inks = {}
 var tabs = {}
+# Which tabs have something to show for this element.
+var useful = {"size":true}
 var page = "size"
 const TABS = {"size":"Size","color":"Color","text":"Label","effects":"Effects"}
 const PAGE = {"width":"size","height":"size","segments":"size","notch":"size","under_size":"size","under_x":"size","under_y":"size","border":"size","gap":"size","center":"size","cap":"size","reverse":"size","follow":"size","behind":"size",
@@ -53,7 +56,8 @@ func options(parent,values,x,y,w,k):
 func setup(editor,_id):
 	ui = editor
 	timer = _id=="timer"
-	bound = timer or _id in ["bound","portrait"]
+	portrait = _id=="portrait"
+	bound = timer or portrait or _id=="bound"
 	menu = options(self,[],5,2,219,"select")
 	add = button(self,"Add",5,21,64,"add")
 	duplicate_button = button(self,"Duplicate",71,21,85,"duplicate")
@@ -64,13 +68,7 @@ func setup(editor,_id):
 		kinds.append(ui.host.widgets.extra_name(id))
 	source = options(details,kinds,5,0,139,"source")
 	options(details,["P1","P2"],147,0,77,"side").name = "Player"
-	shape = button(details,"Draw shape",5,19,67,5)
-	for item in [["PNG",6,31],["Pips",2,34],["Ring",3,34],["Text",4,36]]:
-		formats[item[1]] = button(details,item[0],0,19,item[2],item[1])
-	var across = 74
-	for id in formats:
-		formats[id].rect_position.x = across
-		across += formats[id].rect_size.x+3
+	look = options(details,[],5,19,219,"look")
 	fill_art = ui.place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),details,5,59,219,16)
 	fill_art.setup(ui,"Fill","none")
 	fill_art.connect("picked",self,"set_art",["image"])
@@ -108,6 +106,9 @@ func setup(editor,_id):
 		controls[k] = ui.place(slider,details,5,76,219,25)
 		slider.connect("value_changed",self,"change",[k])
 		flow.append(k)
+	var knob = controls.notice.get_node("%HSlider")
+	knob.set_meta("hint","Moves the game's NEUTRAL text. Click preview below to see it")
+	ui.hint(knob)
 	controls.font = options(details,["Pixeloid","Pixeloid Bold","Monobit","Noto Sans"],5,76,219,"font")
 	for k in COLORS:
 		inks[k] = button(details,COLORS[k],5,76,71,k)
@@ -117,15 +118,51 @@ func setup(editor,_id):
 	if bound:
 		for n in [menu,add,duplicate_button,source,details.get_node("Player")]:
 			n.hide()
-		reset.text = "Use default timer" if timer else ("Remove drawn frame" if _id=="portrait" else "Use default look")
+		reset.text = "Draw shape"
+		reset.visible = timer
 		reset.rect_position = Vector2(5,0)
 		reset.rect_size.x = 219
 		details.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		reset.raise()
 		details.rect_position.y = 1
 
+# What the element is drawn as. One that replaces a piece of the HUD can also
+# go back to the original.
+func show_looks():
+	looks = [["Drawn shape",5],["PNG",6],["Pips",2],["Ring",3],["Text only",4]]
+	if row.shape<2:
+		looks.push_front(["Plain bar" if row.shape==0 else "Slanted bar",row.shape])
+	if bound:
+		looks.push_front(["Default look",-1])
+	look.clear()
+	for i in range(looks.size()):
+		look.add_item(looks[i][0])
+		if looks[i][1]==row.shape:
+			look.select(i)
+
+func pick_look(i):
+	var id = looks[i][1]
+	if id>=0:
+		act(id)
+		return
+	act("delete")
+	ui.notice.text = "Back to the default look. Undo brings yours back"
+
+# Whether there is anything written on it.
+func worded():
+	return ui.host.widgets.label_text(row).strip_edges()!="" or (row.number and row.source<9 and not (row.icons and row.source in [2,3,4]))
+
+# Moves the preview to a value where a change shows, such as a full Burst.
+func show_state():
+	var at = {0:min(25,row.pulse_hp),1:100,8:10,10:row.pulse_hp}.get(row.source)
+	if at!=null:
+		ui.inspector.set_sample(at)
+
 func open_page(id):
 	page = id
+	if row!=null and id=="text" and row.source==1 and row.ready:
+		show_state()
+		ui.request_preview()
 	if row!=null:
 		fit(layout())
 
@@ -219,12 +256,13 @@ func layout():
 	var own = row.shape==6
 	# Nothing drains in these, so there are no divisions or empty part to set.
 	var whole = solid or (drawn and row.center>0)
+	var words = worded()
 	var show = {
-		"number":not solid,"reverse":true,"follow":drawn and not solid,
+		"number":not solid,"reverse":(row.shape!=4 or row.icons) and not (solid and row.shape in [2,3]),"follow":drawn and not solid,
 		"icons":row.source in [2,3,4],"ready":row.source==1,"live":row.source in [0,1,2,8],
 		"behind":row.source!=10,"unit":row.source==8 and row.number,"width":row.shape!=4,"height":row.shape!=4,
 		"segments":(not whole or row.shape==2) and not row.shape in [3,4,6],"cap":row.source in [5,6,7],"center":drawn and (solid or row.source==8),
-		"light":drawn,"border":drawn,"gap":drawn,"glass":drawn and (not whole or row.gap>0),"text_size":true,"text_x":true,"text_y":true,"notice":timer
+		"light":drawn,"border":drawn,"gap":drawn,"glass":drawn and (not whole or row.gap>0),"text_size":words,"text_x":words,"text_y":words,"notice":timer
 	}
 	show.notch = drawn and not whole
 	for k in ["under_size","under_x","under_y"]:
@@ -236,25 +274,44 @@ func layout():
 		for k in ["segments","notch","follow","number"]:
 			show[k] = false
 	show.pulse = row.source in [0,1,2,8,9,10]
+	# Text alone with nothing written has nothing to color.
+	var blank = row.shape==4 and not words
+	if blank:
+		show.live = false
+		show.pulse = false
 	show.pulse_hp = row.pulse>0 and row.source in [0,10]
 	show.pulse_level = row.pulse>0 and row.source==2
 	controls.icons.text = "Level art" if row.source==2 else "Icons"
 	inks.alt.text = {0:"Low HP",1:"Ready",2:"Has level",8:"Last 10s"}.get(row.source,"State")
-	inks.back.text = "Center" if solid else "Empty"
-	var visible_ink = {"color":not own and not iconic,"back":not own,"shine":drawn,"edge":drawn,"alt":show.live,"text":row.shape!=4,"glow":show.pulse}
-	show.font = true
-	tabs.effects.visible = show.ready or show.live or show.pulse
-	if page=="effects" and not tabs.effects.visible:
+	inks.back.text = "Empty" if not solid else ("Center" if row.center>0 else "Gap")
+	controls.reverse.text = "Flip" if solid else "Reverse"
+	var empty = row.shape!=4 and (not solid or row.shape<2 or (drawn and row.center+row.gap>0))
+	var visible_ink = {"color":not own and not iconic and not blank,"back":not own and empty,"shine":drawn,"edge":drawn,"alt":show.live,"text":row.shape!=4 and words,"glow":show.pulse}
+	show.font = words
+	# Only drawings and pictures with a frame have a frame to pulse.
+	var framed = drawn or (own and row.source<8 and row.under!="")
+	for i in [2,3]:
+		controls.pulse.set_item_disabled(i,not framed)
+	useful.effects = show.ready or show.live or show.pulse
+	useful.color = visible_ink.values().has(true)
+	# Frames have no use for a label. One from an older style can be edited.
+	useful.text = not portrait or words
+	if not useful[page]:
 		page = "size"
+	# The Portrait section has its own tabs and look menu above.
+	var top = -19 if portrait else (21 if bound else 38)
+	look.visible = not portrait
+	look.rect_position.y = 2 if bound else 19
 	var x = 4
 	for id in tabs:
-		tabs[id].rect_position = Vector2(x,38)
+		tabs[id].visible = useful[id] and not portrait
+		tabs[id].rect_position = Vector2(x,top)
 		tabs[id].rect_size.x = 46
 		tabs[id].disabled = id==page
 		x += 48
 	for k in show:
 		show[k] = show[k] and PAGE[k]==page
-	var y = 59
+	var y = top+21
 	title.visible = page=="text"
 	if title.visible:
 		title.rect_position.y = y
@@ -285,7 +342,10 @@ func layout():
 			controls[k].rect_position.y = y
 			y += 19
 	if not visible_ink[ink]:
-		ink = "text" if own else ("back" if iconic else "color")
+		for k in ["color","back","text","glow","alt"]:
+			if visible_ink[k]:
+				ink = k
+				break
 	var column = 0
 	for k in inks:
 		inks[k].visible = visible_ink[k] and page=="color"
@@ -350,7 +410,7 @@ func sync():
 	busy = true
 	if timer:
 		row = ui.host.widgets.find_meter(ui.host.settings.meters,1,"timer")
-		reset.text = "Draw shape" if row==null else "Use default timer"
+		reset.visible = row==null
 		details.visible = row!=null
 		if row==null:
 			fit(18)
@@ -373,8 +433,7 @@ func sync():
 		menu.select(index)
 		if row.source in ui.host.widgets.EXTRAS:
 			source.select(ui.host.widgets.EXTRAS.find(row.source))
-		for mode in formats:
-			formats[mode].disabled = row.shape==mode
+		show_looks()
 		details.get_node("Player").select(row.side-1)
 		title.text = ui.host.widgets.label_text(row)
 		for k in controls:
@@ -442,6 +501,8 @@ func act(id):
 			rows.remove(index)
 		elif id in toggles:
 			row[id] = controls[id].pressed
+			if id=="live" and row.live:
+				show_state()
 			ui.host.widgets.follow_label(row,before)
 			if id=="icons":
 				# Icons sit in the middle, so the name moves above them.
@@ -450,6 +511,8 @@ func act(id):
 				sync()
 		else:
 			ink = id
+			if (ink=="alt" and row.live) or (ink=="glow" and row.pulse>0):
+				show_state()
 	sync()
 	ui.preview()
 
@@ -461,6 +524,9 @@ func change(v,key):
 		v = FONTS[v]
 	if key=="source":
 		v = ui.host.widgets.EXTRAS[v]
+	if key=="look":
+		pick_look(v)
+		return
 	if key=="select":
 		index = v
 		sync()
@@ -469,8 +535,10 @@ func change(v,key):
 		if ink=="alt" and not row.live:
 			row.live = true
 			controls.live.set_pressed_no_signal(true)
+			show_state()
 		elif ink=="glow" and row.pulse==0:
 			row.pulse = 1
+			show_state()
 			call_deferred("sync")
 		elif ink=="shine" and row.light==0:
 			row.light = 2
@@ -480,6 +548,7 @@ func change(v,key):
 			controls.border.set_value(1)
 	elif key=="label":
 		ui.host.widgets.set_label(row,v)
+		fit(layout())
 	else:
 		if key=="font":
 			# The same number of steps in the new font.
@@ -490,6 +559,8 @@ func change(v,key):
 		menu.set_item_text(index,str(index+1)+"   P"+str(row.side)+"   "+(ui.host.widgets.extra_name(row.source) if row.label.strip_edges().empty() else row.label))
 	if key=="pulse" and row.pulse>1 and row.shape==5 and row.border==0:
 		row.border = 1
+	if key in ["pulse","pulse_hp"] and row.pulse>0:
+		show_state()
 	if key in ["source","unit","pulse"]:
 		sync()
 	if key in ["source","height","gap","border","text_size","font","picker","pulse"]:

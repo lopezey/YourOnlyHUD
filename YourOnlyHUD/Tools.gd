@@ -500,7 +500,7 @@ func sync():
 			syncing = false
 			return
 		actions.visible.set_pressed_no_signal(s[key+"_visible"])
-		label.text = "P"+str(side)+"  /  "+NAMES[KINDS.find(kind)]+" color"
+		label.text = "Color"
 		fmenu.visible = kind == "name"
 		inputs._outline.visible = kind == "name"
 		inputs._tall.visible = kind in ["burst","super"]

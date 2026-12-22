@@ -243,7 +243,9 @@ func show_element():
 	for child in art.get_children():
 		child.hide()
 	# Set once: hiding it, even for a moment, drops a drag in progress.
-	slider.visible = tab in ["items","widgets","bars","style","timer"] and (tab!="items" or kind!="name")
+	# A portrait frame and a decoration have no value, unless the frame pulses with HP.
+	var entry = ui.host.widgets.find_meter(s.meters,side,"page") if tab=="page" else (ui.tool_pages.widgets.row if tab=="widgets" else null)
+	slider.visible = tab in ["items","widgets","bars","style","timer","page"] and (tab!="items" or kind!="name") and (tab!="page" or (entry!=null and entry.pulse>0)) and (tab!="widgets" or entry==null or entry.source!=9)
 	small.visible = tab in ["page","items","widgets","bars","style"]
 	large.visible = small.visible
 	small.disabled = zoom==1
@@ -272,7 +274,7 @@ func show_element():
 	if row!=null:
 		var origin = ui.host.widgets.extra_name(row.source) if tab=="widgets" else ui.host.widgets.SOURCES[row.source]
 		header.text = "Timer" if tab=="timer" else "P%d   %s" % [row.side,origin]
-		widget.render(row,null,{row.side:{"hp":state,"burst":state,"super":state,"air":1,"air_max":2,"cancels":1,"cancels_max":2,"level":2}},null,ui.host.widgets.SOURCES[row.source],state)
+		widget.render(row,null,{row.side:{"hp":state,"burst":state,"super":state,"air":1,"air_max":2,"cancels":1,"cancels_max":2,"level":max(2,row.pulse_level) if row.pulse>0 else 2}},null,ui.host.widgets.SOURCES[row.source],state)
 		wordy = widget.wordy
 		widget.z_index = 0
 		widget.position = Vector2.ZERO
@@ -297,7 +299,7 @@ func show_element():
 		face.visible = s["portrait_visible"+key]
 		var backing = ui.host.widgets.find_meter(s.meters,side,"page")
 		if backing!=null:
-			widget.render(backing,null,{side:{}},null,"")
+			widget.render(backing,null,{side:{"hp":state}},null,"")
 			wordy = widget.wordy
 			# Behind the portrait, but never behind this panel.
 			widget.z_index = 0
