@@ -1,12 +1,15 @@
-# Your Only HUD
+<div align="center">
 
-![Your Only HUD logo](images/logo.png)
+<img src="images/logo.png" alt="Your Only HUD" width="420">
 
-A HUD editor for **Your Only Move Is HUSTLE**. Move it, resize it, recolor it, or draw your own from scratch.
+**Make the HUD yours in *Your Only Move Is HUSTLE*.**<br>
+Move it, resize it, recolor it, or draw your own from scratch.
 
 ![A match with a custom HUD: slanted yellow health bars, spiked portrait frames and a spiked timer](images/match.png)
 
-Everything on the HUD above, from the slanted bars to the spiked timer, was made in the editor.
+*Everything on this HUD was made in the editor.*
+
+</div>
 
 | Edit any piece | Draw it pixel by pixel | Preview the whole HUD |
 | :---: | :---: | :---: |
