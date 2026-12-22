@@ -269,22 +269,71 @@ func learn_stock():
 		var bar = main.get_node_or_null("%%P%dHealthBar" % side) if is_instance_valid(main) else null
 		if bar == null:
 			continue
-		stock[side] = {"over":bar.texture_over,"parts":bar.get_children()}
+		stock[side] = {"looks":[bar.texture_over],"parts":bar.get_children(),"left":[],"burst":true}
+	last_seen = {}
+	match_id = 0
+
+# Some fighters never take down what they put on the health bar. What was there
+# before a match belongs to an earlier fighter, so it says nothing about this one.
+var last_seen = {}
+var match_id = 0
+
+func note_leftovers():
+	var id = main.game.get_instance_id() if is_instance_valid(main.game) else 0
+	# During a match a look now and then is enough.
+	if id == match_id and Engine.get_idle_frames()%10 != 0:
+		return
+	if id != match_id and last_seen.size() == 2 and last_seen[1].changed != last_seen[2].changed:
+		var who = last_seen[1 if last_seen[1].changed else 2].key
+		if who != "":
+			bringers[who] = true
+	for side in stock:
+		var bar = main.get_node_or_null("%%P%dHealthBar" % side)
+		var burst = main.get_node_or_null("%%P%dBurstMeter" % side)
+		if bar == null:
+			continue
+		if id != match_id and last_seen.has(side):
+			var left = []
+			for part in last_seen[side].parts:
+				if is_instance_valid(part) and not part in stock[side].parts and not part.is_queued_for_deletion() and part.name.find("YourOnlyHealth") < 0:
+					left.append(part)
+			stock[side].burst = last_seen[side].burst
+			if not last_seen[side].over in stock[side].looks:
+				stock[side].looks.append(last_seen[side].over)
+			if str(left) != str(stock[side].left):
+				release(side)
+				stock[side].left = left
+		last_seen[side] = {"parts":bar.get_children(),"over":bar.texture_over,"burst":burst == null or burst.visible,"key":fighter_key(side),"changed":changed_hud(side)}
+	match_id = id
+
+# Fighters already seen with their own HUD. The second time around their
+# changes can look like leftovers, so they are remembered by file. If both sides
+# changed there is no telling who did it, so nobody is remembered.
+var bringers = {}
+
+func fighter_key(side):
+	var f = main.game.get_player(side) if is_instance_valid(main.game) else null
+	if not is_instance_valid(f):
+		return ""
+	return f.filename+"|"+(f.get_script().resource_path if f.get_script() != null else "")
 
 func has_own_hud(side):
+	return bringers.has(fighter_key(side)) or changed_hud(side)
+
+func changed_hud(side):
 	if not stock.has(side):
 		return false
 	var bar = main.get_node_or_null("%%P%dHealthBar" % side)
 	if bar == null:
 		return false
-	if bar.texture_over != stock[side].over:
+	if not bar.texture_over in stock[side].looks:
 		return true
 	var ours = slots[side].bar if slots.has(side) else null
 	for part in bar.get_children():
-		if part != ours and part is CanvasItem and part.visible and not part.is_queued_for_deletion() and part.name.find("YourOnlyHealth") < 0 and not part in stock[side].parts:
+		if part != ours and part is CanvasItem and part.visible and not part.is_queued_for_deletion() and part.name.find("YourOnlyHealth") < 0 and not part in stock[side].parts and not part in stock[side].left:
 			return true
 	var burst = main.get_node_or_null("%%P%dBurstMeter" % side)
-	return burst != null and not burst.visible
+	return burst != null and not burst.visible and stock[side].burst
 
 # Some supers slide the game's HUD off the screen. Extra meters fade with it.
 func shown_part(path):
@@ -303,6 +352,10 @@ func attach(target, side, gear):
 		parts += [slot.trail,slot.ghost,main.get_node_or_null("%%P%dGhostHealthBarTrail" % side)]
 		if side == 2:
 			bar.scale.x = -1
+		if stock.has(side):
+			for part in stock[side].left:
+				if is_instance_valid(part) and part is CanvasItem:
+					parts.append(part)
 	for part in parts:
 		if is_instance_valid(part):
 			slot.hidden.append([part,part.self_modulate])
@@ -333,6 +386,7 @@ func _process(_delta):
 	if not bridge.installed() and main.has_node("HudLayer/HudLayer/GearHud"):
 		bridge.find_nodes(main)
 		bridge.apply(settings)
+	note_leftovers()
 	var layer = main.get_node_or_null("%HudLayer")
 	if not settings.enabled or layer == null or not is_instance_valid(layer.game):
 		widgets.clear()

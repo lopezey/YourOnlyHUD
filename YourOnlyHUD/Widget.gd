@@ -74,7 +74,9 @@ func render(row,f,state,game,title,test=-1.0):
 			full = 3600 if sample!=null else max(1,amount+game.current_tick)
 		9,10:
 			amount = 1.0
-	charges = row.icons and row.source in [3,4] and not (sample==null and row.source==3 and field(f,"use_air_option_bar",false))
+	# Robot has a flight meter here instead of a count, so it reads as a percentage.
+	var flight = sample==null and row.source==3 and field(f,"use_air_option_bar",false)
+	charges = row.icons and row.source in [3,4] and not flight
 	level = 0
 	if row.source==2:
 		level = int(clamp(sample.get("level",2) if sample!=null else field(f,"supers_available"),0,9))
@@ -114,7 +116,7 @@ func render(row,f,state,game,title,test=-1.0):
 		if row.unit==2:
 			second = str(int(amount))
 	elif row.number and row.source<9 and not (charges or (row.icons and row.source==2)):
-		text += ("" if text.empty() else " ")+(str(round(fill*100))+"%" if row.source<3 else str(int(amount)))
+		text += ("" if text.empty() else " ")+(str(round(fill*100))+"%" if row.source<3 or flight else str(int(amount)))
 	wordy = row.shape!=4 and text+second!=""
 	if quiet and row.shape!=4:
 		text = ""
