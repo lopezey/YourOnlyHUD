@@ -2,7 +2,7 @@ extends Control
 const SLIDER = preload("res://ui/CustomizationScreen/SettingsSlider.tscn")
 const PICKER = preload("res://ui/ColorPicker/CustomColorPicker.tscn")
 const NAMES = ["Names","Burst","Super","Air Options","Free Cancels"]
-const INKS = ["end1","end2","trail_color","shine1","shine2","hp_back","low_color","pulse_color","frame_glow"]
+const INKS = ["end","shine","trail_color","hp_back","low_color","pulse_color","frame_glow"]
 const KINDS = ["name","burst","super","air","cancel"]
 var editor
 var tab
@@ -10,7 +10,11 @@ var s
 var kind = "name"
 var side = 1
 var key = "name"
-var ink = "end1"
+var ink = "end"
+
+# The end and light colors belong to the player picked above the preview.
+func ink_field():
+	return ink+str(editor.selected_side) if ink in ["end","shine"] else ink
 var syncing = false
 var inputs = {}
 var actions = {}
@@ -116,6 +120,8 @@ func arrange():
 			if column==3:
 				column = 0
 				y += 18
+	if column>0:
+		y += 18
 	wheel.visible = page=="color"
 	if page=="color":
 		wheel.rect_position.y = y+1
@@ -204,11 +210,13 @@ func setup(owner_editor,id):
 			tabs[item[0]] = place(Button.new(),6,23,72,15)
 			tabs[item[0]].text = item[1]
 			tabs[item[0]].connect("pressed",self,"open_page",[item[0]])
-		button("end1","P1 end",6,290,70)
-		button("end2","P2 end",80,290,70)
+		button("end","End color",6,290,70)
+		actions.end.set_meta("hint","The color the gradient fades to")
+		button("shine","Light",80,290,70)
+		actions.shine.set_meta("hint","The bright line along the top of the bar")
+		for k in ["end","shine"]:
+			editor.hint(actions[k])
 		button("trail_color","Trail",154,290,70)
-		button("shine1","P1 light",6,308,70)
-		button("shine2","P2 light",80,308,70)
 		button("hp_back","Empty",154,308,70)
 		button("low_color","Low HP",6,326,70)
 		button("pulse_color","Pulse fill",80,326,70)
@@ -301,17 +309,17 @@ func color(v):
 		return
 	if tab == "style":
 		s.native_bars = false
-	s[ink] = v
+	s[ink_field()] = v
 	if tab == "style":
 		if ink=="hp_back" and s.hp_glass==0:
 			s.hp_glass = 100
-		if ink in ["shine1","shine2"] and s.hp_light==0:
+		if ink=="shine" and s.hp_light==0:
 			s.hp_light = 2
 		syncing = true
 		inputs.hp_glass.set_value(shown("hp_glass"))
 		inputs.hp_light.set_value(s.hp_light)
 		syncing = false
-		var needs = {"trail_color":"trail","end1":"gradient","end2":"gradient","low_color":"low_tint","pulse_color":"pulse_tint","frame_glow":"pulse_frame"}.get(ink)
+		var needs = {"trail_color":"trail","end":"gradient","low_color":"low_tint","pulse_color":"pulse_tint","frame_glow":"pulse_frame"}.get(ink)
 		if needs!=null:
 			s[needs] = true
 			actions[needs].set_pressed_no_signal(true)
@@ -521,5 +529,5 @@ func sync():
 		status.rect_position.y = y
 		rect_min_size.y = y if status.text.empty() else y+44
 	if wheel != null:
-		wheel.set_color(s[ink])
+		wheel.set_color(s[ink_field()])
 	syncing = false

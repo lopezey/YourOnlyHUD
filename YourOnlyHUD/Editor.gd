@@ -198,9 +198,8 @@ func _ready():
 	slider(bar_page,"width","Width",2)
 	slider(bar_page,"height","Height",30)
 	button(bar_page,"frame","Frame",6,59,106,true)
-	button(bar_page,"p1","P1",6,79,33)
-	button(bar_page,"p2","P2",41,79,33)
-	button(bar_page,"prediction","Prediction",76,79,76)
+	button(bar_page,"bar_color","Bar color",5,79,72)
+	button(bar_page,"prediction","Prediction",80,79,76)
 	for item in [["size","Size"],["frame","Frame"],["color","Color"]]:
 		var b = place(Button.new(),bar_page,6,23,72,15)
 		b.text = item[1]
@@ -366,7 +365,7 @@ func arrange_bar():
 	var rows = {
 		"size":[[controls.width],[controls.height],[buttons.native]],
 		"frame":[[buttons.frame,look.actions.frame_tint],[frame_art],[frame_note],[look.inputs.thickness],[look.inputs.hp_gap],[picker]] if frame_art.current=="" else [[buttons.frame],[frame_art],[frame_note],[look.inputs.frame_size],[look.inputs.frame_x],[look.inputs.frame_y],[look.actions.frame_match]],
-		"color":[[buttons.p1,buttons.p2,buttons.prediction],[picker]]
+		"color":[[buttons.bar_color,buttons.prediction],[picker]]
 	}
 	for n in [look.actions.frame_tint,look.inputs.thickness,look.inputs.hp_gap,look.inputs.frame_size,look.inputs.frame_x,look.inputs.frame_y,look.actions.frame_match]:
 		n.hide()
@@ -601,7 +600,7 @@ func copy_side():
 	var b = "2" if selected_side==1 else ""
 	for field in ["width","height","inset","lift","portrait_x","portrait_y","portrait_frame","portrait_size","portrait_visible"]:
 		s[field+b] = -s[field+a] if field=="portrait_x" else s[field+a]
-	for field in ["p","end"]:
+	for field in ["p","end","shine"]:
 		s[field+str(other)] = s[field+str(selected_side)]
 	for kind in host.elements.TYPES:
 		for field in ["_visible","_size","_tall","_color","_x","_y","_design","_font","_outline"]:
@@ -745,7 +744,8 @@ func action(id):
 	if id in ["side1","side2"]:
 		selected_side = 1 if id=="side1" else 2
 		position_side = selected_side
-		active = "p"+str(selected_side)
+		if active!="prediction":
+			active = "p"+str(selected_side)
 		tool_pages.items.side = selected_side
 		sync()
 		return
@@ -847,10 +847,7 @@ func action(id):
 			host.settings.native_bars = false
 		host.settings[id] = buttons[id].pressed
 	else:
-		active = id
-		if id in ["p1","p2"]:
-			selected_side = int(id.right(1))
-			position_side = selected_side
+		active = "p"+str(selected_side) if id=="bar_color" else id
 	sync()
 
 func sync():
@@ -918,8 +915,8 @@ func sync():
 		controls[k].set_value(host.settings[host.position_key(k,position_side)])
 	for k in ["enabled","frame"]:
 		buttons[k].set_pressed_no_signal(host.settings[k])
-	for k in ["p1","p2","prediction"]:
-		buttons[k].disabled = k == active
+	buttons.prediction.disabled = active=="prediction"
+	buttons.bar_color.disabled = active!="prediction"
 	picker.set_color(host.settings[bar_ink()])
 	syncing = false
 	preview()
