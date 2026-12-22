@@ -50,7 +50,7 @@ func show_name(value):
 func choose(i):
 	var value = "" if i==0 else names[i-1]
 	if value!="" and host.library.texture(value)==null:
-		ui.notice.text = "Cannot read that PNG. Up to 2048 x 2048 and 4 MB."
+		ui.notice.text = "Cannot open that PNG. The limit is 2048x2048 and 4 MB."
 		show_name(current)
 		return
 	current = value

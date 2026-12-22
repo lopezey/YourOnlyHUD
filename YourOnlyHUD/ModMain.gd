@@ -28,7 +28,7 @@ func defaults():
 		data["portrait_visible"+k] = true
 		data["portrait_x"+k] = 0
 		data["portrait_y"+k] = 0
-	data.merge({"gradient":false,"end1":Color("ffe277"),"end2":Color("ff934a"),"shape":0,"thickness":1,"edge":Color.white,"frame_tint":false,"pulse":false,"threshold":25,"healing":false,"decay":0,"image":"","frame_image":""})
+	data.merge({"gradient":false,"end1":Color("ffe277"),"end2":Color("ff934a"),"shape":0,"thickness":1,"edge":Color.white,"frame_tint":false,"pulse":false,"threshold":25,"healing":false,"decay":0,"image":"","frame_image":"","frame_size":100,"frame_x":0,"frame_y":0})
 	data.merge({"pulse_tint":false,"pulse_frame":false,"pulse_color":Color("ff6e1c"),"frame_glow":Color("ff3848")})
 	data.merge({"hp_light":0,"hp_gap":0,"hp_glass":100,"hp_follow":true,"hp_back":Color("10171e"),"shine1":Color("d8d0ff"),"shine2":Color("ffc4c4"),"low_tint":false,"low_color":Color("ff8a1c")})
 	data.width2 = data.width
@@ -47,6 +47,10 @@ func bounds(key):
 	var field = key.replace("2","")
 	if LIMITS.has(field):
 		return LIMITS[field]
+	if field == "frame_size":
+		return [10,400]
+	if field in ["frame_x","frame_y"]:
+		return [-200,200]
 	if field.ends_with("_tall"):
 		return [0,200]
 	if field.ends_with("_size"):

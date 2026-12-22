@@ -19,7 +19,7 @@ Move it, resize it, recolor it, or draw your own from scratch.
 
 - **Every part of the HUD:** health bars, portraits, names, Burst, Super, Air Options, Free Cancels and the timer.
 - **Draw your own shapes:** start from a preset, or draw pixel by pixel with Aseprite's tools and shortcuts.
-- **Drag and resize in the preview:** move elements around, pull their edges to resize them, and link P1 and P2.
+- **Drag and resize in the preview:** move elements around, pull their edges to resize them, and mirror P1 and P2.
 - **Effects:** low HP colors, pulsing, damage trails, highlights, gradients, notches and segments.
 - **Extra elements:** add decorations, combo hits, combo damage or the Super level by itself.
 - **Your own art:** use PNGs you drew for the health bar, meters, timer, portrait frames and icons.

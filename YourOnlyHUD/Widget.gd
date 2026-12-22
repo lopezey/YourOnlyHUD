@@ -19,6 +19,8 @@ var level = 0
 var second = ""
 # Set by the editor to keep text off the shape being drawn.
 var quiet = false
+# Whether there is text to keep off it.
+var wordy = false
 var charges = false
 var alert = false
 var type
@@ -55,12 +57,16 @@ func render(row,f,state,game,title,test=-1.0):
 			amount = sample.cancels if sample!=null else field(f,"feints")
 			full = sample.cancels_max if sample!=null else field(f,"num_feints")
 		5,6,7:
-			amount = [2,6,1200][row.source-5] if sample!=null else field(f,["supers_available","visible_combo_count","combo_damage"][row.source-5])
+			var tried = sample.get("extra",{}).get(row.source) if sample!=null else null
+			if tried!=null:
+				amount = round(tried*row.cap/100.0)
+			else:
+				amount = [2,6,1200][row.source-5] if sample!=null else field(f,["supers_available","visible_combo_count","combo_damage"][row.source-5])
 			if row.source==7 and sample==null:
 				amount *= 10
 			full = row.cap
 		8:
-			amount = 3600 if sample!=null else max(0,game.get_ticks_left())
+			amount = state.get("ticks",3600) if sample!=null else max(0,game.get_ticks_left())
 			full = 3600 if sample!=null else max(1,amount+game.current_tick)
 		9,10:
 			amount = 1.0
@@ -105,7 +111,8 @@ func render(row,f,state,game,title,test=-1.0):
 			second = str(int(amount))
 	elif row.number and row.source<9 and not (charges or (row.icons and row.source==2)):
 		text += ("" if text.empty() else " ")+(str(round(fill*100))+"%" if row.source<3 else str(int(amount)))
-	if quiet:
+	wordy = row.shape!=4 and text+second!=""
+	if quiet and row.shape!=4:
 		text = ""
 		second = ""
 	var key = str([row.hash(),fill,text,second,held,slots,level,alert,charges,pulsing,library.stamp if library!=null else 0]).hash()
@@ -158,13 +165,17 @@ func place(at):
 
 var made = {}
 func text_font(row):
-	if row.font==0 and row.text_size==10:
+	if row.font==0 and row.text_size==9:
 		return font
 	var key = row.font*100+row.text_size
 	if not made.has(key):
 		var next = DynamicFont.new()
 		next.font_data = TEXT_FONTS[max(0,row.font-1)]
 		next.size = row.text_size
+		if row.font==0:
+			# The game's font has an outline, one of its pixels wide.
+			next.outline_size = int(row.text_size/9)
+			next.outline_color = Color.black
 		made = {key:next}
 	return made[key]
 
@@ -183,7 +194,10 @@ func draw_pictures(glow):
 	var fill = null if charges else pics[0]
 	if pics[1]!=null and not whole:
 		var behind = size if fill==null else (pics[1].get_size()*size/fill.get_size()).round()
-		draw_texture_rect(pics[1],Rect2(-(behind/2).floor(),behind),false,Color.white.linear_interpolate(glow,wave) if pulsing and cfg.pulse>1 else Color.white)
+		if cfg.under_size!=100:
+			behind = (behind*cfg.under_size/100.0).round()
+			behind = Vector2(max(1,behind.x),max(1,behind.y))
+		draw_texture_rect(pics[1],Rect2(-(behind/2).floor()+Vector2(cfg.under_x,cfg.under_y),behind),false,Color.white.linear_interpolate(glow,wave) if pulsing and cfg.pulse>1 else Color.white)
 	if fill==null:
 		return
 	var area = Rect2(-(size/2).floor(),size)
@@ -285,7 +299,7 @@ func _draw():
 	if alert and cfg.source==8:
 		tone = Color(cfg.alt)
 	var pos = Vector2(cfg.text_x-floor(type.get_string_size(caption).x/2),cfg.text_y+round(cfg.text_size*0.4))
-	draw_string(type,pos+Vector2.ONE,caption,Color.black)
+	draw_string(type,pos+Vector2.ONE*(max(1,int(cfg.text_size/9)) if cfg.font==0 else 1),caption,Color.black)
 	draw_string(type,pos,caption,tone)
 	if second!="":
 		pos = Vector2(cfg.text_x-floor(font.get_string_size(second).x/2),pos.y+11)

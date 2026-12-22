@@ -57,7 +57,7 @@ func save_local(host,title,copy=false):
 	s.title = name
 	Directory.new().make_dir_recursive(LOCAL)
 	if not write_file(path,s,host):
-		return "Could not write style."
+		return "Could not save the style file."
 	return "Saved as "+name+"."
 
 func local_rows(host):
@@ -119,13 +119,16 @@ func prepare(host,img):
 		return false
 	pending = null
 	var s = snapshot(host)
-	if s.title.empty() or not s.enabled or (s.base_hud == 2 and not host.bridge.installed()):
-		message = "Choose an available style, enable it and give it a name."
+	if s.base_hud == 2 and not host.bridge.installed():
+		message = "This style needs the GearHUD mod."
+		return false
+	if s.title.empty() or not s.enabled:
+		message = "Type a name and turn on 'enabled' first."
 		return false
 	var d = Directory.new()
 	stage_path = ROOT+"uploads/"+str(OS.get_unix_time())+"_"+str(OS.get_ticks_usec())+"/"
 	if d.dir_exists(stage_path) or d.make_dir_recursive(stage_path) != OK:
-		message = "Could not create upload folder."
+		message = "Could not make a folder for the upload."
 		return false
 	# Pictures left on an element that no longer shows them stay behind.
 	for part in s.widgets+s.meters:
@@ -137,22 +140,22 @@ func prepare(host,img):
 		var tex = host.library.texture(n)
 		names[n] = "art"+str(names.size()+1)+".png"
 		if tex == null or tex.get_data().save_png(stage_path+names[n]) != OK:
-			message = "Missing or unreadable PNG: "+n
+			message = "Could not find or open this PNG: "+n
 			return false
 	host.library.rename_art(s,names)
 	if img.save_png(stage_path+"preview.png") != OK or not write_file(stage_path+FILE_NAME,s,host):
-		message = "Could not prepare style."
+		message = "Could not get the style ready to upload."
 		return false
 	pending = s
-	message = "Review the preview before publishing."
+	message = "Check the picture, then publish."
 	return true
 
 func publish():
 	if busy or pending == null or not ready():
-		message = "Steam Workshop is unavailable."
+		message = "Cannot reach the Workshop. Is Steam online?"
 		return
 	busy = true
-	message = "Creating Workshop item..."
+	message = "Starting the upload..."
 	Steam.connect("item_created",self,"created",[],CONNECT_ONESHOT)
 	Steam.createItem(SteamHustle.APP_ID,Steam.WORKSHOP_FILE_TYPE_COMMUNITY)
 
@@ -160,7 +163,7 @@ func created(result,id,terms):
 	if terms:
 		SteamWorkshop.open_tos()
 	if result != Steam.RESULT_OK or id == 0:
-		message = "Workshop creation failed ("+str(result)+")."
+		message = "Steam could not start the upload (error "+str(result)+")."
 		busy = false
 		return
 	published = id
@@ -173,7 +176,7 @@ func created(result,id,terms):
 	ok = ok and Steam.setItemTags(h,["Style"]) and Steam.setItemContent(h,path)
 	ok = ok and Steam.setItemPreview(h,path+"preview.png") and Steam.setItemVisibility(h,0)
 	if not ok:
-		message = "Workshop rejected the item details. ID "+str(id)
+		message = "Steam did not accept the title or picture. Item "+str(id)
 		busy = false
 		return
 	message = "Uploading..."
@@ -189,4 +192,4 @@ func updated(result,terms):
 		message = "Uploaded. Workshop ID "+str(published)
 		Steam.activateGameOverlayToWebPage("https://steamcommunity.com/sharedfiles/filedetails/?id="+str(published))
 	else:
-		message = "Upload failed ("+str(result)+"). Item "+str(published)
+		message = "Upload failed (error "+str(result)+"). Item "+str(published)

@@ -213,12 +213,22 @@ static func ring(outer,inner):
 				out.append(Rect2(x,y,item[1]-x,1))
 	return out
 
+# Whether the shape has a slant that the fill edge can follow.
+static func leans(spans,w,h):
+	var f = fit(spans,w,h,true)
+	var middle = (f.lo+f.hi)/2.0
+	for y in range(1,int(h)):
+		if round(middle+lean(f,y))!=round(middle+lean(f,0)):
+			return true
+	return false
+
+# The fill edge can stay straight, but the frame always follows the shape.
 static func build(spans,w,h,follow,gap,border,sorter):
 	var f = fit(spans,w,h,follow)
-	var lean = f.slope if follow else fit(spans,w,h,true).slope
+	var line = f if follow else fit(spans,w,h,true)
 	var base = rows(spans)
-	if follow and abs(f.slope)>0.05:
-		var hole = outline(base,gap,f,sorter)
-		return {"fit":f,"back":rects(hole) if gap>0 else spans,"ring":ring(outline(base,gap+border,f,sorter),hole) if border>0 else []}
-	var inner = grow(base,gap,lean,sorter,follow)
-	return {"fit":f,"back":rects(inner) if gap>0 else spans,"ring":ring(enclose(grow(base,gap+border,lean,sorter,follow),inner,border,sorter) if gap>0 else grow(base,border,lean,sorter,follow),inner) if border>0 else []}
+	if abs(line.slope)>0.05:
+		var hole = outline(base,gap,line,sorter)
+		return {"fit":f,"back":rects(hole) if gap>0 else spans,"ring":ring(outline(base,gap+border,line,sorter),hole) if border>0 else []}
+	var inner = grow(base,gap,line.slope,sorter,true)
+	return {"fit":f,"back":rects(inner) if gap>0 else spans,"ring":ring(enclose(grow(base,gap+border,line.slope,sorter,true),inner,border,sorter) if gap>0 else grow(base,border,line.slope,sorter,true),inner) if border>0 else []}

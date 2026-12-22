@@ -40,7 +40,7 @@ func reload():
 			file.close()
 		if not result is Dictionary:
 			save_button.disabled = true
-			field.placeholder_text = "Read error"
+			field.placeholder_text = "Cannot open"
 			return
 		masks = result
 	rebuild()
@@ -86,12 +86,12 @@ func store(next,selected,message):
 			rebuild(selected)
 			grid.ui.notice.text = message
 			return
-	grid.ui.notice.text = "Could not save the shape library."
+	grid.ui.notice.text = "Could not save your shapes."
 
 func save_shape():
 	var key = field.text.strip_edges()
 	if key.empty():
-		grid.ui.notice.text = "Enter a shape name first."
+		grid.ui.notice.text = "Type a shape name first."
 		field.grab_focus()
 		return
 	if masks.has(key) and not confirm_change("Replace",key):
@@ -119,4 +119,4 @@ func apply_shape():
 	grid.data.mask = mask
 	grid.bind(grid.data)
 	grid.ui.request_preview()
-	grid.ui.notice.text = "Applied '"+key+"'. Use Undo to revert."
+	grid.ui.notice.text = "Applied '"+key+"'. Undo brings the old one back."

@@ -9,7 +9,7 @@ func defaults(s):
 	s.native_bars = false
 	return s
 
-const BAR_FIELDS = ["width","height","inset","lift","width2","height2","inset2","lift2","shape","mask","p1","p2","prediction","frame","trail","trail_color","gradient","end1","end2","thickness","edge","frame_tint","pulse","threshold","healing","decay","image","frame_image","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]
+const BAR_FIELDS = ["width","height","inset","lift","width2","height2","inset2","lift2","shape","mask","p1","p2","prediction","frame","trail","trail_color","gradient","end1","end2","thickness","edge","frame_tint","pulse","threshold","healing","decay","image","frame_image","frame_size","frame_x","frame_y","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]
 
 func active(s):
 	return installed() and (s.base_hud==2 or (s.base_hud==0 and adapter.enabled))

@@ -1,5 +1,6 @@
 extends CanvasLayer
 var scroll
+var news
 var sections
 var notice
 var dock
@@ -80,6 +81,12 @@ func _ready():
 	if screen != null and screen.is_visible_in_tree():
 		customization = screen
 		screen.hide()
+	# The same goes for the news list on the main menu behind us.
+	news = host.main.get_node_or_null("UILayer/MainMenu/AnnouncementScrollContainer")
+	if news!=null and news.visible:
+		news.hide()
+	else:
+		news = null
 	before = host.settings.duplicate(true)
 	profiles = host.read_presets().profiles
 	index = host.selected
@@ -201,12 +208,13 @@ func _ready():
 		bar_tabs[item[0]] = b
 	# Everything about the frame is in one place.
 	var look = tool_pages.style
-	for n in [look.inputs.thickness,look.inputs.hp_gap,look.actions.frame_tint]:
+	for n in [look.inputs.thickness,look.inputs.hp_gap,look.inputs.frame_size,look.inputs.frame_x,look.inputs.frame_y,look.actions.frame_match,look.actions.frame_tint]:
 		n.get_parent().remove_child(n)
 		bar_page.add_child(n)
 	frame_art = place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),bar_page,5,97,219,16)
 	frame_art.setup(self,"Frame","drawn lines")
 	frame_art.connect("picked",look,"set_art",["frame_image"])
+	frame_note = art_note(bar_page)
 	picker = place(PickerScene.instance(),bar_page,6,97,218,144)
 	picker.color_spectrum.material = picker.color_spectrum.material.duplicate()
 	picker.connect("color_changed",self,"recolor")
@@ -217,9 +225,9 @@ func _ready():
 	place(Label.new(),window,219,338,28,14).text = "slot"
 	for i in range(host.COUNT):
 		button(window,"slot"+str(i),str(i+1),246+i*27,337,25)
-	button(window,"reset","reset preset",355,337,81)
+	button(window,"reset","reset slot",355,337,81)
 	button(window,"copy","save copy",438,337,74)
-	button(bar_page,"native","Use style health bars",6,245,218,true)
+	button(bar_page,"native","Use default health bars",6,245,218,true)
 	for n in portrait_page.get_children():
 		if n.rect_position.x>=230:
 			n.rect_position.x -= 230
@@ -259,10 +267,10 @@ func _ready():
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip.add_stylebox_override("normal",window.theme.get_stylebox("normal","Button"))
 	tip.hide()
-	buttons.upload.set_meta("hint","Review the image and settings before publishing")
+	buttons.upload.set_meta("hint","See what will be uploaded before you publish it")
 	for k in ["slot0","slot1","slot2","slot3","copy","save","upload"]:
 		hint(buttons[k])
-	tool_pages.style.actions.trail.set_meta("hint","Show recently lost HP behind the health bar")
+	tool_pages.style.actions.trail.set_meta("hint","Shows the HP you just lost in another color")
 	hint(tool_pages.style.actions.trail)
 	tool_pages.styles.setup_delete(top)
 	dummy.toolbar.hide()
@@ -315,6 +323,32 @@ func open_bar_tab(id):
 
 # Health bar, one tab at a time. Positions are in the narrow section width.
 var frame_art
+var frame_note
+
+# One line under a PNG list with the size to draw at.
+func art_note(parent):
+	var note = place(Label.new(),parent,5,0,219,14)
+	note.clip_text = true
+	note.mouse_filter = Control.MOUSE_FILTER_PASS
+	hint(note)
+	return note
+
+func art_sizes():
+	var s = host.settings
+	var size = Vector2(s[host.position_key("width",selected_side)],s[host.position_key("height",selected_side)])
+	var look = tool_pages.style
+	look.size_note.text = "Best PNG size: %dx%d" % [size.x,size.y]
+	look.size_note.set_meta("hint","Make your picture %d pixels wide and %d tall" % [size.x,size.y])
+	var fill = host.library.texture(s.image)
+	var outer = (size if fill==null else fill.get_size())+Vector2(4,4)
+	frame_note.text = "Best PNG size: %dx%d" % [outer.x,outer.y]
+	frame_note.set_meta("hint","Make your picture %d pixels wide and %d tall, or bigger" % [outer.x,outer.y])
+	var pages = [tool_pages.timer,tool_pages.widgets,face_editor]
+	for id in meters:
+		pages.append(meters[id].designer)
+	for page in pages:
+		if page!=null and page.row!=null and page.size_note.is_visible_in_tree():
+			page.art_sizes()
 
 func arrange_bar():
 	var look = tool_pages.style
@@ -331,10 +365,10 @@ func arrange_bar():
 	y += 21
 	var rows = {
 		"size":[[controls.width],[controls.height],[buttons.native]],
-		"frame":[[buttons.frame,look.actions.frame_tint],[frame_art],[look.inputs.thickness],[look.inputs.hp_gap],[picker]] if frame_art.current=="" else [[buttons.frame],[frame_art]],
+		"frame":[[buttons.frame,look.actions.frame_tint],[frame_art],[frame_note],[look.inputs.thickness],[look.inputs.hp_gap],[picker]] if frame_art.current=="" else [[buttons.frame],[frame_art],[frame_note],[look.inputs.frame_size],[look.inputs.frame_x],[look.inputs.frame_y],[look.actions.frame_match]],
 		"color":[[buttons.p1,buttons.p2,buttons.prediction],[picker]]
 	}
-	for n in [look.actions.frame_tint,look.inputs.thickness,look.inputs.hp_gap]:
+	for n in [look.actions.frame_tint,look.inputs.thickness,look.inputs.hp_gap,look.inputs.frame_size,look.inputs.frame_x,look.inputs.frame_y,look.actions.frame_match]:
 		n.hide()
 	picker.visible = bar_tab=="color" or (bar_tab=="frame" and frame_art.current=="")
 	for id in rows:
@@ -345,7 +379,7 @@ func arrange_bar():
 				if id==bar_tab:
 					n.rect_position.y = y
 			if id==bar_tab:
-				y += 28 if row[0] in controls.values() or row[0] in look.inputs.values() else (147 if row[0]==picker else 19)
+				y += 28 if row[0] in controls.values() or row[0] in look.inputs.values() else (147 if row[0]==picker else (15 if row[0]==frame_note else 19))
 	bar_page.rect_min_size.y = y+2
 
 func bar_ink():
@@ -495,7 +529,7 @@ func save_style():
 		host.settings.title = name
 		page.current = ""
 	if not host.save_settings(profiles,index):
-		notice.text = "Unable to save settings"
+		notice.text = "Could not save your HUD"
 		return false
 	before = host.settings.duplicate(true)
 	page.refresh()
@@ -542,9 +576,6 @@ func toggle_preview():
 		sync()
 		scroll_to_tab()
 	else:
-		dummy.slider.set_block_signals(true)
-		dummy.slider.value = sample
-		dummy.slider.set_block_signals(false)
 		dummy.refresh()
 		position_info()
 
@@ -783,6 +814,7 @@ func action(id):
 		host.settings.title = label
 		profiles[index] = host.settings
 		sample = 78
+		dummy.samples = {}
 	elif id.begins_with("slot"):
 		index = int(id.substr(4))
 		host.settings = profiles[index]
@@ -809,6 +841,7 @@ func action(id):
 			s.inset = s.inset2
 			s.lift = s.lift2
 		s.mirror = buttons.mirror.pressed
+		position_info()
 	elif id in ["enabled","frame"]:
 		if id != "enabled":
 			host.settings.native_bars = false
@@ -824,8 +857,8 @@ func sync():
 	syncing = true
 	host.bridge.follow_bar(host.settings,host.defaults())
 	hide_tip()
-	buttons.copy.set_meta("hint","Save a new style in the library")
-	buttons.save.set_meta("hint","Use this HUD in matches and save it under the typed name")
+	buttons.copy.set_meta("hint","Saves this as a new style and keeps the old one")
+	buttons.save.set_meta("hint","Uses this HUD in matches. Type a name to add it to your styles too")
 	style_panel.visible = managing
 	kind_row.visible = managing
 	tool_pages.styles.remove.visible = managing
@@ -985,19 +1018,43 @@ func preview():
 	pending = false
 	host.elements.editing = ""
 	buttons.native.set_pressed_no_signal(host.settings.native_bars)
-	dummy.slider.set_block_signals(true)
-	dummy.slider.value = sample
-	dummy.slider.set_block_signals(false)
+	dummy.show_gauge()
 	if tab in ["","bars","style"]:
 		inspector.set_sample(sample)
 	host.refresh()
 	dummy.refresh()
 	if window.visible:
 		inspector.refresh()
+	slant_switches()
+	art_sizes()
+
+# Slant fill does nothing on a shape without a slant, so its switch is gray there.
+func slant_switches():
+	var s = host.settings
+	slant_switch(tool_pages.style.actions.hp_follow,s.mask,s[host.position_key("width",selected_side)],s[host.position_key("height",selected_side)])
+	var pages = [tool_pages.timer,tool_pages.widgets,face_editor]
+	for id in meters:
+		pages.append(meters[id].designer)
+	for page in pages:
+		if page!=null and page.row!=null and page.is_visible_in_tree():
+			slant_switch(page.controls.follow,page.row.mask,page.row.width,page.row.height)
+
+func slant_switch(switch,mask,w,h):
+	if not switch.is_visible_in_tree():
+		return
+	var key = str([mask,w,h])
+	if switch.has_meta("shape") and switch.get_meta("shape")==key:
+		return
+	switch.set_meta("shape",key)
+	switch.disabled = not preload("res://YourOnlyHUD/Paint.gd").leans(preload("res://YourOnlyHUD/ShapeGrid.gd").runs(mask,w,h),w,h)
+
+func _exit_tree():
+	if is_instance_valid(news):
+		news.show()
 
 func finish(save):
 	if save and not host.save_settings(profiles,index):
-		notice.text = "Unable to save settings"
+		notice.text = "Could not save your HUD"
 		return
 	hold_back(false)
 	if not save:
@@ -1119,6 +1176,8 @@ func placement(side):
 	if row==null:
 		return []
 	var home = Vector2(425,108+tool_pages.widgets.index%6*23) if tab=="widgets" else host.widgets.meter_home(row.source,side,dummy.gear!=null and dummy.gear.visible)
+	if tab=="timer":
+		home.y = host.widgets.timer_y(row,home.y)
 	return [row,"x","y",home,host.widgets.LIMITS.x,host.widgets.LIMITS.y]
 
 func coordinates(binding):
@@ -1143,14 +1202,8 @@ func position_info():
 	buttons.link.set_pressed_no_signal((host.settings.links & link_bit())!=0)
 	buttons.mirror.visible = bars
 	buttons.mirror.set_pressed_no_signal(host.settings.mirror)
-	buttons.reflect.visible = not bars and not b.empty() and tab!="timer"
-	buttons.reflect.disabled = b.empty() or tab=="timer"
-	if tab=="items":
-		buttons.reflect.disabled = not can_pair()
-	if tab=="widgets":
-		buttons.reflect.text = "Flip position"
-	else:
-		buttons.reflect.text = "Mirror to P"+str(3-selected_side)
+	buttons.reflect.visible = tab=="widgets" and not b.empty()
+	dummy.show_gauge()
 	buttons.home.disabled = b.empty()
 	var label = "Select an element"
 	if not b.empty():
@@ -1161,7 +1214,7 @@ func position_info():
 		if tab=="widgets":
 			label = "Widget "+str(tool_pages.widgets.index+1)
 		if bars and selected_side==2:
-			pos.x = -pos.x
+			pos.x = 0-pos.x
 		label += "  "+str(pos)+"  "+size_text()
 	dummy.msg.text = label+"  |  Edges: resize  Ctrl+Z: undo"
 
@@ -1299,6 +1352,8 @@ func move_size(event):
 	var next = {}
 	if rule.has("one"):
 		next[rule.one] = int(clamp(round(from.x*grow.x),rule.lw[0],rule.lw[1]))
+		if rule.one=="text_size":
+			next[rule.one] = host.widgets.even_size(o.font,next[rule.one])
 	else:
 		next[rule.w] = int(clamp(round(from.x*grow.x),rule.lw[0],rule.lw[1]))
 		next[rule.h] = int(clamp(round(from.y*grow.y),rule.lh[0],rule.lh[1]))
@@ -1311,10 +1366,16 @@ func move_size(event):
 	if o.has("native_bars") and tab in ["","bars","style"]:
 		o.native_bars = false
 	var pair = linked_size()
+	var rows = []
+	for one in [o,pair]:
+		if one!=null and one.has("source") and one.has("mask"):
+			rows.append([one,host.widgets.label_y(one)])
 	for k in next:
 		o[k] = next[k]
 		if pair!=null:
 			pair[k if pair!=o else (k.replace("2","") if selected_side==2 else other_key(k))] = next[k]
+	for one in rows:
+		host.widgets.follow_label(one[0],one[1])
 	preview()
 	# Hold the opposite edge in place.
 	var b = placement(selected_side)

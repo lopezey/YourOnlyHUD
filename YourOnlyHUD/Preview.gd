@@ -25,6 +25,12 @@ var msg
 var counts = {}
 var hp = 78
 var slider
+# The slider shows and sets the value of the selected element, for both players.
+# What has not been touched here keeps the sample the preview starts with.
+const GAUGES = {"hp":"HP","burst":"Burst","super":"Super","air":"Air","cancel":"Cancels","level":"Level","combo":"Combo","damage":"Damage","timer":"Time"}
+const SOURCES = ["hp","burst","super","air","cancel","level","combo","damage","timer"]
+var samples = {}
+var gauge_name
 
 var preview_bar = preload("res://YourOnlyHUD/Bar.gd")
 var css
@@ -175,20 +181,20 @@ func build(ui):
 	board.add_child(selection)
 	selection.setup(editor)
 	msg = text("",4,18,340,toolbar)
-	editor.button(toolbar,"link","Link",346,19,74,true)
+	editor.button(toolbar,"link","Mirror",346,19,74,true)
 	editor.buttons.link.focus_mode = Control.FOCUS_NONE
-	editor.button(toolbar,"mirror","Mirror bars",424,19,101,true)
-	for item in [["home","Reset position",527,107],["reflect","Mirror",424,101]]:
+	editor.button(toolbar,"mirror","Mirror",346,19,74,true)
+	for item in [["home","Reset position",527,107],["reflect","Flip position",424,101]]:
 		var control = put(Button.new(),item[2],19,item[3],14,toolbar)
 		control.text = item[1]
 		control.connect("pressed",editor,"position_action",[item[0]])
 		editor.buttons[item[0]] = control
 	for id in ["home","reflect","mirror"]:
 		editor.buttons[id].focus_mode = Control.FOCUS_NONE
-	text("HP",321,3,22,toolbar)
-	slider = put(HSlider.new(),346,3,168,14,toolbar)
+	gauge_name = text("HP",312,3,42,toolbar)
+	slider = put(HSlider.new(),356,3,158,14,toolbar)
 	slider.value = hp
-	slider.connect("value_changed",self,"change_hp")
+	slider.connect("value_changed",self,"change_value")
 	edit = put(Button.new(),527,2,107,16,toolbar)
 	edit.text = "Edit HUD"
 	edit.connect("pressed",editor,"toggle_preview")
@@ -249,7 +255,7 @@ func choose(i,side):
 	var id = roster[i]
 	if not Global.name_paths.has(id) and css != null and css.name_to_index.has(id):
 		if css.currentlyLoading or not css.loads_settled():
-			msg.text = "Wait for the roster to finish loading."
+			msg.text = "Characters are still loading."
 			return
 		# The synchronous loader leaves finalization to its caller. Release
 		# its busy flag without invoking CSS selection or network callbacks.
@@ -277,6 +283,7 @@ func choose(i,side):
 		var value = actor.get("num_air_movements" if kind == "air" else "num_feints")
 		var count = int(clamp(value,0,10)) if value != null else counts[side][kind]
 		counts[side][kind] = count
+		var most = count
 		if kind == "air":
 			counts[side].max_air = count
 			if count > 1 and actor.get("lose_one_air_option_in_neutral"):
@@ -285,7 +292,7 @@ func choose(i,side):
 		var holder = get_node("%%P%dAirMovementLabel" % side) if kind == "air" else get_node("%%P%dFeintDisplay" % side)
 		for child in holder.get_children():
 			child.free()
-		for j in range(count):
+		for j in range(most):
 			var dx = (41-j*14 if kind == "air" else j*14)
 			if side == 2:
 				dx = int(holder.rect_size.x)-dx-12
@@ -347,6 +354,56 @@ func choose(i,side):
 		if toolbar.visible:
 			editor.position_info()
 
+func gauge():
+	if editor.managing:
+		return "hp"
+	var id = ""
+	match editor.tab:
+		"items":
+			id = editor.tool_pages.items.kind
+		"timer":
+			id = "timer"
+		"widgets":
+			var i = editor.tool_pages.widgets.index
+			var rows = host.settings.widgets
+			if i<rows.size() and rows[i].source<SOURCES.size():
+				id = SOURCES[rows[i].source]
+	return id if GAUGES.has(id) else "hp"
+
+func reading(id):
+	if id=="hp":
+		return editor.sample
+	if samples.has(id):
+		return samples[id]
+	var mine = counts[editor.selected_side]
+	match id:
+		"super":
+			return 65
+		"air":
+			return round(100.0*mine.air/max(1,mine.max_air))
+		"combo":
+			return 60
+	return 100
+
+func show_gauge():
+	var id = gauge()
+	gauge_name.text = GAUGES[id]
+	slider.set_block_signals(true)
+	slider.value = reading(id)
+	slider.set_block_signals(false)
+
+func change_value(value):
+	var id = gauge()
+	if id=="hp":
+		change_hp(value)
+		return
+	samples[id] = value
+	editor.request_preview()
+
+# A charge count at the slider's position, or the usual one.
+func charges(id,usual,most):
+	return int(round(samples[id]*most/100.0)) if samples.has(id) else usual
+
 func change_hp(value):
 	hp = value
 	editor.sample = value
@@ -363,7 +420,11 @@ func refresh():
 	var custom = s.enabled and not s.native_bars
 	for n in native:
 		n.visible = not use_gear
-	var state = {"ticks":3600,"watching":false,"floor_y":284.0}
+	var ticks = int(round(samples.get("timer",100)*36))
+	get_node("%Timer").text = str(ticks)
+	var burst = samples.get("burst",100)/100.0
+	var super_ratio = samples.get("super",65)/100.0
+	var state = {"ticks":ticks,"watching":false,"floor_y":284.0}
 	for side in [1,2]:
 		var left = side == 1
 		var face = get_node("%%P%dPortrait" % side)
@@ -372,7 +433,19 @@ func refresh():
 		bar.visible = not use_gear and not custom
 		bar.value = editor.sample
 		var hp_ratio = editor.sample/100.0
-		state[side] = {"hp":hp_ratio,"trail":hp_ratio,"predicted":-1.0,"panel_top":274.0,"armor":0,"burst_ready":true,"burst_enabled":true,"burst":1.0,"level":2,"super":0.65,"cancels":counts[side].cancel,"cancels_max":counts[side].cancel,"air":counts[side].air,"air_max":counts[side].max_air,"air_bar":-1.0,"hp_text":"","name":names[side],"name_color":null,"combo":0,"combo_damage":0}
+		var air = charges("air",counts[side].air,counts[side].max_air)
+		var cancels = charges("cancel",counts[side].cancel,counts[side].cancel)
+		var meter = get_node("%%P%dBurstMeter" % side)
+		meter.ratio = burst
+		meter.get_child(0).visible = burst>=1
+		get_node("%%ActiveP%dSuperMeter" % side).ratio = super_ratio
+		var icons = get_node("%%P%dAirMovementLabel" % side).get_children()
+		for i in range(icons.size()):
+			icons[i].visible = i<air
+		icons = get_node("%%P%dFeintDisplay" % side).get_children()
+		for i in range(icons.size()):
+			icons[i].visible = i<cancels
+		state[side] = {"hp":hp_ratio,"trail":hp_ratio,"predicted":-1.0,"panel_top":274.0,"armor":0,"burst_ready":burst>=1,"burst_enabled":true,"burst":burst,"level":2,"super":super_ratio,"cancels":cancels,"cancels_max":counts[side].cancel,"air":air,"air_max":counts[side].max_air,"air_bar":-1.0,"hp_text":"","name":names[side],"name_color":null,"combo":0,"combo_damage":0,"extra":{5:samples.get("level"),6:samples.get("combo"),7:samples.get("damage")}}
 		var item = slots[side].bar
 		slots[side].gear = use_gear
 		item.visible = custom

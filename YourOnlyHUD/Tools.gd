@@ -25,6 +25,7 @@ const PAGES = {
 var label
 var status
 var fill_art
+var size_note
 var designer
 var fmenu
 var code
@@ -82,6 +83,9 @@ func arrange():
 	if fill_art.visible:
 		fill_art.rect_position = Vector2(5,y)
 		y += 19
+		size_note.rect_position = Vector2(5,y)
+		y += 15
+	size_note.visible = fill_art.visible
 	for id in PAGES:
 		var on = id==page
 		for field in PAGES[id][0]:
@@ -167,17 +171,26 @@ func setup(owner_editor,id):
 		editor.button(self,"effects_shape","Draw shape",6,4,218)
 		slider("thickness","Frame thickness",23,[1,3],1)
 		slider("hp_gap","Frame gap",51,[0,4],0)
+		slider("frame_size","Frame size (%)",23,[10,400],100)
+		slider("frame_x","Frame X",23,[-200,200],0)
+		slider("frame_y","Frame Y",23,[-200,200],0)
+		button("frame_match","Match bar width",6,23,218)
+		actions.frame_match.set_meta("hint","Makes the frame as wide as the health bar and centers it")
+		editor.hint(actions.frame_match)
 		slider("hp_light","Highlight height",79,[0,8],0)
-		slider("hp_glass","Background opacity (%)",107,[0,100],100)
-		slider("decay","Damage trail (ms)",135,[0,3000],0)
-		slider("threshold","Low HP (%)",163,[5,80],25)
+		slider("hp_glass","Empty part opacity (%)",107,[0,100],100)
+		slider("decay","Damage trail time (ms)",135,[0,3000],0)
+		var knob = inputs.decay.get_node("%HSlider")
+		knob.set_meta("hint","How long lost HP takes to drain after a combo. 0 is the game's speed")
+		editor.hint(knob)
+		slider("threshold","Low HP starts at (%)",163,[5,80],25)
 		button("gradient","Gradient",6,195,108,true)
 		button("frame_tint","Custom color",116,195,108,true)
 		button("trail","Trail",6,176,108,true)
 		button("pulse","Low HP pulse",6,214,108,true)
 		button("healing","Heal flash",116,214,108,true)
 		button("hp_follow","Slant fill",6,233,108,true)
-		actions.hp_follow.set_meta("hint","Leans the fill edge on slanted shapes")
+		actions.hp_follow.set_meta("hint","Tilts the edge of the fill to match a slanted shape")
 		editor.hint(actions.hp_follow)
 		button("low_tint","Low HP color",116,233,108,true)
 		button("pulse_tint","Pulse fill",6,252,108,true)
@@ -186,6 +199,7 @@ func setup(owner_editor,id):
 		fill_art = place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),5,44,219,16)
 		fill_art.setup(editor,"Fill","color")
 		fill_art.connect("picked",self,"set_art",["image"])
+		size_note = editor.art_note(self)
 		for item in [["fill","Fill"],["effects","Effects"],["color","Color"]]:
 			tabs[item[0]] = place(Button.new(),6,23,72,15)
 			tabs[item[0]].text = item[1]
@@ -203,18 +217,35 @@ func setup(owner_editor,id):
 		wheel.rect_position = Vector2(6,345)
 		rect_min_size.y = 489
 	else:
-		text("Share the active preset",6,3,219)
+		text("Share this HUD as a code",6,3,219)
 		code = place(LineEdit.new(),6,22,218,17)
-		code.placeholder_text = "Paste a Your Only HUD preset code here"
+		code.placeholder_text = "Paste a HUD code here"
 		code.max_length = 262144
-		button("export","Copy preset code",6,44,218)
-		button("import","Import into this slot",6,62,218)
-		text("Save to keep imported settings.",6,79,218)
+		button("export","Copy HUD code",6,44,218)
+		button("import","Load code into this slot",6,62,218)
+		text("Then click save to keep it.",6,79,218)
 		art_note = text("Anyone you share with gets your PNGs.",6,94,218)
 		status = text("",6,112,218)
 		status.autowrap = true
 		status.rect_size.y = 40
 		rect_min_size.y = 156
+
+# The frame picture at the width of the bar, centered on it.
+func match_frame():
+	var tex = editor.host.library.texture(s.frame_image)
+	if tex==null:
+		return
+	var wide = float(s[editor.host.position_key("width",editor.selected_side)])
+	var size = tex.get_size().x
+	var fill = editor.host.library.texture(s.image)
+	if fill!=null:
+		size *= wide/fill.get_size().x
+	s.frame_size = int(clamp(round(wide*100/size),10,400))
+	s.frame_x = 0
+	s.frame_y = 0
+	s.native_bars = false
+	editor.sync()
+	editor.request_preview()
 
 # A PNG for the health bar's fill or frame.
 func set_art(value,field):
@@ -303,16 +334,27 @@ func adjust(v,field):
 	if field=="_size" and s.has(key+"_tall") and s[key+"_tall"]==0:
 		s[key+"_tall"] = s[key+"_size"]
 	s[key+field if tab=="items" else field] = int(v)
+	if field=="decay":
+		if v>0:
+			s.trail = true
+			actions.trail.set_pressed_no_signal(true)
+		editor.inspector.play_hit()
 	editor.request_preview()
 
 func act(id):
+	if id=="frame_match":
+		match_frame()
+		return
 	if tab == "items":
 		if id == "build":
 			editor.focus_section(kind)
 			var r = editor.host.widgets.TEMPLATE.duplicate()
 			r.side = side
 			r.source = KINDS.find(kind)
-			r.label = NAMES[r.source].to_upper()
+			# The words the game shows: none for Super, and Burst's once it is ready.
+			r.label = {1:"BURST!!",2:" "}.get(r.source,NAMES[r.source])
+			r.number = false
+			r.ready = r.source==1
 			var gear = editor.host.bridge.installed() and editor.host.bridge.adapter.enabled
 			var home = editor.host.widgets.meter_home(r.source,side,gear)
 			r.x = home.x+s[key+"_x"]
@@ -366,13 +408,15 @@ func act(id):
 				r.light = int(min(8,round(r.light*full.y)))
 			r.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").slab(r.width,r.height,lean)
 			if not plates.empty():
-				r.label = NAMES[r.source]
 				for field in plates:
 					r[field] = plates[field]
 			elif r.source>2:
 				r.y = int(clamp(editor.host.widgets.meter_home(r.source,side,false).y+s[key+"_y"],0,320))
 			r.reverse = side==2
-			r.number = r.source<3
+			# GearHUD has room for the level beside its bar.
+			r.icons = r.icons or (r.source==2 and gear and look==0)
+			if r.text_y==0:
+				r.text_y = editor.host.widgets.label_y(r)
 			s[key+"_visible"] = true
 			s.meters.append(r)
 		elif id in KINDS:
@@ -408,18 +452,18 @@ func act(id):
 			"export":
 				code.text = editor.host.library.pack(s)
 				OS.clipboard = code.text
-				status.text = "Copied the active preset."
+				status.text = "Code copied. Paste it anywhere to share."
 				if not "\"art\":" in code.text and not editor.host.library.art_names(s).empty():
-					status.text = "Copied without its PNGs. They are too large for a code or missing. Share those files too."
+					status.text = "Copied without your PNGs. They are too big or missing, so send those files too."
 			"import":
 				var imported = editor.host.library.unpack(code.text.strip_edges(),editor.host)
 				if imported == null:
-					status.text = "Invalid preset. No changes made."
+					status.text = "That code is broken or from a newer version. Nothing changed."
 					sync()
 					return
 				editor.profiles[editor.index] = imported
 				editor.host.settings = imported
-				status.text = "Imported into slot "+str(editor.index+1)+". Save to keep it."
+				status.text = "Loaded into slot "+str(editor.index+1)+". Click save to keep it."
 	editor.sync()
 
 func sync():

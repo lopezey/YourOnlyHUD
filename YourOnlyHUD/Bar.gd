@@ -9,7 +9,11 @@ var layers = []
 var color_shader = Shader.new()
 var opts
 var last = -1.0
+# With a trail time set, the lost HP is held while the game holds it, for the
+# length of a combo. Then it drains to the current HP in that time.
 var after = 0.0
+var fading = false
+var fade_size = 0.0
 var heal = 0.0
 var damage_value = 0.0
 var spans = []
@@ -137,6 +141,7 @@ func configure(settings,player,image=null,under=null):
 	last = -1.0
 	heal = 0.0
 	after = 0.0
+	fading = false
 	layers[2].material.set_shader_param("glow",0.0)
 	set_process(false)
 
@@ -144,24 +149,41 @@ func values(amount,damage,prediction):
 	if not stack.visible and (amount!=hp or damage!=damage_value or prediction!=last_prediction):
 		update()
 	last_prediction = prediction
+	var held = damage_value
 	hp = amount
 	damage_value = damage
 	if last >= 0 and hp > last and opts.healing:
 		heal = 0.4
-	if last > hp and opts.decay > 0:
-		after = max(after,last)
+	if opts.decay > 0:
+		if damage > hp and ((not fading and damage >= held) or damage > held or hp != last):
+			fading = false
+			after = max(after,damage) if after > hp else damage
+		elif not fading and max(after,last) > hp:
+			fading = true
+			after = max(after,last)
+			fade_size = after-hp
+		if after <= hp:
+			after = 0.0
 	last = hp
-	layers[0].value = max(damage,after)
+	layers[0].value = trail_level()
 	layers[1].value = hp
 	layers[2].value = min(hp,prediction) if prediction >= 0 else hp
-	if after > 0 or heal > 0 or (opts.pulse and hp > 0 and hp <= opts.threshold/100.0):
+	if (fading and after > 0) or heal > 0 or (opts.pulse and hp > 0 and hp <= opts.threshold/100.0):
 		set_process(true)
 
+func trail_level():
+	if opts.decay == 0:
+		return damage_value
+	return after if after > hp else (hp if fading else damage_value)
+
 func _process(delta):
-	after = max(0.0,after - delta*1000.0/max(1,opts.decay))
-	if after <= hp:
-		after = 0.0
-	layers[0].value = max(damage_value,after)
+	if fading and after > 0:
+		after -= delta*fade_size*1000.0/opts.decay
+		if after <= hp:
+			after = 0.0
+		if not stack.visible:
+			update()
+	layers[0].value = trail_level()
 	heal = max(0.0,heal-delta)
 	var pulse = opts.pulse and hp > 0 and hp <= opts.threshold/100.0
 	var glow = (0.18+0.16*sin(OS.get_ticks_msec()*0.008)) if pulse else 0.0
@@ -173,7 +195,7 @@ func _process(delta):
 	if not stack.visible:
 		update()
 	layers[2].material.set_shader_param("glow",glow_amount)
-	set_process(after > 0 or heal > 0 or pulse)
+	set_process((fading and after > 0) or heal > 0 or pulse)
 
 var last_prediction = -1.0
 
@@ -185,7 +207,10 @@ func _draw():
 		var size = frame_art.get_size()
 		if custom_image!=null:
 			size = (size*extent/custom_image.get_size()).round()
-		draw_texture_rect(frame_art,Rect2(origin+((extent-size)/2).floor(),size),false)
+		if opts.frame_size!=100:
+			size = (size*opts.frame_size/100.0).round()
+			size = Vector2(max(1,size.x),max(1,size.y))
+		draw_texture_rect(frame_art,Rect2(origin+((extent-size)/2).floor()+Vector2(opts.frame_x,opts.frame_y),size),false)
 	if stack.visible:
 		return
 	for rect in art.back:
@@ -209,7 +234,7 @@ func _draw():
 		end = end.linear_interpolate(opts.pulse_color,wave)
 		shine = tint.lightened(0.3)
 	if opts.trail:
-		paint_value(origin,max(after,damage_value),opts.trail_color,opts.trail_color,null)
+		paint_value(origin,trail_level(),opts.trail_color,opts.trail_color,null)
 	if last_prediction>=0:
 		paint_value(origin,hp,opts.prediction,opts.prediction,null)
 	var shown = min(hp,last_prediction) if last_prediction>=0 else hp

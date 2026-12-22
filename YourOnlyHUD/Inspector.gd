@@ -20,6 +20,7 @@ var label_field
 var hide_text
 var labeled = null
 var relabeled = false
+var wordy = false
 var order = 0
 # Where the preview sits in the stage, and how large it may get there.
 var middle = Vector2(191,29)
@@ -57,7 +58,7 @@ func setup(editor):
 	grid = ui.place(preload("res://YourOnlyHUD/ShapeGrid.gd").new(),self,4,104,310,80)
 	grid.setup(ui)
 	slider = ui.SliderScene.instance()
-	slider.label_text = "Test value (%)"
+	slider.label_text = "Preview value (%)"
 	slider.default_value = 65
 	slider.step = 1
 	ui.place(slider,self,4,204,192,25)
@@ -67,16 +68,16 @@ func setup(editor):
 	label_field.placeholder_text = "No label"
 	label_field.connect("text_changed",self,"relabel")
 	label_field.connect("text_entered",self,"leave_label")
-	hide_text = ui.place(CheckButton.new(),self,0,0,108,14)
+	hide_text = ui.place(CheckButton.new(),self,279,212,99,14)
 	hide_text.text = "Hide text"
 	hide_text.focus_mode = Control.FOCUS_NONE
-	hide_text.set_meta("hint","Only while you draw. The HUD keeps its text.")
+	hide_text.set_meta("hint","Hides text here so you can see the shape. Your HUD keeps it")
 	hide_text.connect("pressed",self,"refresh")
 	ui.hint(hide_text)
 	label_field.hide()
 	hide_text.hide()
-	small = ui.place(Button.new(),self,209,211,45,16)
-	large = ui.place(Button.new(),self,258,211,45,16)
+	small = ui.place(Button.new(),self,202,211,34,16)
+	large = ui.place(Button.new(),self,239,211,34,16)
 	small.text = "1x"
 	large.text = "2x"
 	small.connect("pressed",self,"resize",[1])
@@ -85,6 +86,9 @@ func setup(editor):
 # In Advanced the preview shares the whole window with the canvas. Wide shapes
 # get it above the canvas, tall ones beside it, whichever leaves more zoom.
 func arrange(full):
+	# The game scrolls any list under the pointer when the mouse is dragged, even
+	# a covered one, and that would take the mouse away from the canvas.
+	ui.scroll.visible = not full
 	if full!=backdrop.visible:
 		backdrop.visible = full
 		if full:
@@ -93,7 +97,7 @@ func arrange(full):
 		else:
 			get_parent().move_child(self,order)
 	var above = grid.best_level(Vector2(624,190))>=grid.best_level(Vector2(424,302))
-	var boxes = [Rect2(218,53,382,17),Rect2(218,71,382,153),Rect2(222,230,192,25),Rect2(427,237,45,16),Rect2(476,237,45,16)]
+	var boxes = [Rect2(218,53,382,17),Rect2(218,71,382,153),Rect2(222,230,192,25),Rect2(420,237,34,16),Rect2(457,237,34,16)]
 	if full and above:
 		boxes = [Rect2(8,8,200,17),Rect2(8,32,624,84),Rect2(224,4,192,25),Rect2(538,10,45,16),Rect2(587,10,45,16)]
 		grid.rect_position = Vector2(8,120)-rect_position
@@ -107,7 +111,8 @@ func arrange(full):
 		parts[i].rect_position = boxes[i].position-rect_position
 		parts[i].rect_size = boxes[i].size
 	label_field.rect_position = (Vector2(424,2) if above else Vector2(8,280))-rect_position
-	hide_text.rect_position = (Vector2(424,17) if above else Vector2(8,297))-rect_position
+	hide_text.rect_position = (Vector2(497,238) if not full else (Vector2(424,17) if above else Vector2(8,297)))-rect_position
+	hide_text.rect_size.x = 108 if full else 99
 	header.align = Label.ALIGN_LEFT if full and above else Label.ALIGN_CENTER
 	middle = stage.rect_size/2 if full else Vector2(191,29)
 	room = stage.rect_size-Vector2(24,20) if full else Vector2(365,52)
@@ -130,8 +135,7 @@ func leave_label(_value):
 func show_label(row):
 	labeled = row if grid.full and row!=null and row.has("label") else null
 	label_field.visible = labeled!=null
-	hide_text.visible = labeled!=null
-	widget.quiet = labeled!=null and hide_text.pressed
+	widget.quiet = hide_text.pressed
 	if labeled!=null and not label_field.has_focus():
 		label_field.text = ui.host.widgets.label_text(labeled)
 	if not grid.full and relabeled:
@@ -154,13 +158,53 @@ func change(value):
 
 func show_hp(state):
 	# Leave a visible recent hit at rest, even with extra decay disabled.
-	hp.values(state,min(1.0,state+0.12),max(0,state-0.08) if ui.active=="prediction" else -1)
+	var lost = 0.12
+	if hit>0:
+		lost = 0.3 if hit>HIT_FADE else 0.0
+	hp.values(state,min(1.0,state+lost),max(0,state-0.08) if ui.active=="prediction" else -1)
+
+# A sample hit, so a change to the damage trail can be seen.
+const HIT_FADE = 1.0
+var hit = 0.0
+func play_hit():
+	hit = HIT_FADE+0.4
+	set_process(true)
+
+func _process(delta):
+	if hit<=0 or not hp.is_visible_in_tree():
+		hit = 0.0
+		set_process(false)
+		return
+	var time = ui.host.settings.decay/1000.0
+	var before = hit
+	# The second part lasts as long as the trail, then the bar rests again.
+	hit -= delta if hit>HIT_FADE else delta/(time+0.5)
+	if (before>HIT_FADE)!=(hit>HIT_FADE) or hit<=0:
+		hit = max(0.0,hit)
+		if hit==0:
+			ui.request_preview()
+		else:
+			show_hp(slider.value/100.0)
 
 func resize(amount):
 	zoom = amount
 	refresh()
 
 func refresh():
+	wordy = false
+	show_element()
+	hide_text.visible = wordy
+
+# The room an element needs with its label, and how far its middle is off.
+func reach(row,size):
+	var top = -size.y/2.0
+	var end = size.y/2.0
+	if row.source<9 and not row.label==" ":
+		top = min(top,row.text_y-row.text_size*0.4-2)
+		end = max(end,row.text_y+row.text_size*0.4+2)
+	return [Vector2(size.x,end-top),-round((top+end)/2)]
+
+func show_element():
 	var side = ui.selected_side
 	var tab = "bars" if ui.tab=="" or ui.managing else ui.tab
 	var s = ui.host.settings
@@ -189,6 +233,9 @@ func refresh():
 		if entry!=null and entry.shape==5:
 			custom = entry
 	grid.bind(custom)
+	# A tall picture stops above the shape buttons.
+	if not grid.full:
+		stage.rect_size.y = 153 if custom==null else 57
 	ui.drawing(custom!=null)
 	show_label(custom)
 	art.position = middle if custom!=null else Vector2(191,76)
@@ -225,7 +272,8 @@ func refresh():
 	if row!=null:
 		var origin = ui.host.widgets.extra_name(row.source) if tab=="widgets" else ui.host.widgets.SOURCES[row.source]
 		header.text = "Timer" if tab=="timer" else "P%d   %s" % [row.side,origin]
-		widget.render(row,null,{row.side:{"hp":state,"burst":state,"super":state,"air":1,"air_max":2,"cancels":1,"cancels_max":2,"level":2}},null,origin,state)
+		widget.render(row,null,{row.side:{"hp":state,"burst":state,"super":state,"air":1,"air_max":2,"cancels":1,"cancels_max":2,"level":2}},null,ui.host.widgets.SOURCES[row.source],state)
+		wordy = widget.wordy
 		widget.z_index = 0
 		widget.position = Vector2.ZERO
 		widget.show()
@@ -233,7 +281,10 @@ func refresh():
 			art.scale = Vector2.ONE*min(zoom,144.0/min(120,row.width))
 		else:
 			var wide = row.width+(66 if row.icons and row.source==2 else 0)
-			art.scale = fitted(Vector2(wide,row.height)) if row.shape==5 else Vector2.ONE*min(zoom,min(365.0/wide,(145.0 if row.shape==6 else 365.0)/row.height))
+			var need = reach(row,Vector2(wide,row.height))
+			if row.shape==5:
+				widget.position.y = need[1]
+			art.scale = fitted(need[0]) if row.shape==5 else Vector2.ONE*min(zoom,min(365.0/wide,(145.0 if row.shape==6 else 365.0)/row.height))
 		return
 	if tab=="page":
 		var original = ui.dummy.get_node("%%P%dPortrait" % side)
@@ -247,6 +298,7 @@ func refresh():
 		var backing = ui.host.widgets.find_meter(s.meters,side,"page")
 		if backing!=null:
 			widget.render(backing,null,{side:{}},null,"")
+			wordy = widget.wordy
 			# Behind the portrait, but never behind this panel.
 			widget.z_index = 0
 			widget.position = Vector2.ZERO
@@ -266,7 +318,7 @@ func refresh():
 		name_label.show()
 		return
 	if tab in ["bars","style"] and s.native_bars:
-		header.text += "  (style bars in use)"
+		header.text += "  (default bars in use)"
 	if tab in ["bars","style"] and (editing_bar or not s.native_bars):
 		var width = s[ui.host.position_key("width",side)]
 		hp.configure(s,side,ui.host.library.texture(s.image),ui.host.library.texture(s.frame_image))

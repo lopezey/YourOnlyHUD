@@ -41,8 +41,8 @@ func setup(editor,_id):
 	preview = place(TextureRect.new(),review,8,23,444,118)
 	preview.expand = true
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	text(review,"Public upload includes this image, settings and any chosen PNG.",8,147,445)
-	text(review,"Check names and only publish content you can share.",8,164,445)
+	text(review,"Everyone will see this picture and get your HUD with its PNGs.",8,147,445)
+	text(review,"Only publish art you are allowed to share.",8,164,445)
 	button(review,"back","Back",8,192,210)
 	button(review,"publish","Publish publicly",237,192,214)
 	review.hide()
@@ -142,14 +142,14 @@ func mark_current():
 
 func select(row,asked=false):
 	if row.data.base_hud == 2 and not host.bridge.installed():
-		ui.notice.text = "This style needs GearHUD installed and loaded."
+		ui.notice.text = "This style needs the GearHUD mod."
 		return
 	if not asked and ui.style_unsaved():
 		ui.prompt.ask("style",row)
 		return
 	var s = exchange.load_row(row,host)
 	if s == null:
-		ui.notice.text = "Could not read the style image."
+		ui.notice.text = "Could not open this style's picture."
 		return
 	current = row.path
 	ui.title.text = "" if row.get("builtin",false) else s.title
@@ -160,6 +160,7 @@ func load_style(s):
 	ui.index = host.COUNT
 	ui.profiles[ui.index] = s
 	host.settings = s
+	ui.dummy.samples = {}
 	ui.sync()
 	ui.clean_hash = s.hash()
 	ui.start_history()

@@ -8,6 +8,8 @@ var shape
 var formats = {}
 var fill_art
 var frame_art
+var size_note
+var match_button
 var title
 var controls = {}
 var picker
@@ -25,7 +27,7 @@ var inks = {}
 var tabs = {}
 var page = "size"
 const TABS = {"size":"Size","color":"Color","text":"Label","effects":"Effects"}
-const PAGE = {"width":"size","height":"size","segments":"size","notch":"size","border":"size","gap":"size","center":"size","cap":"size","reverse":"size","follow":"size","behind":"size",
+const PAGE = {"width":"size","height":"size","segments":"size","notch":"size","under_size":"size","under_x":"size","under_y":"size","border":"size","gap":"size","center":"size","cap":"size","reverse":"size","follow":"size","behind":"size",
 	"light":"color","glass":"color","number":"text","unit":"text","icons":"text","font":"text","text_size":"text","text_x":"text","text_y":"text","notice":"text",
 	"ready":"effects","live":"effects","pulse":"effects","pulse_hp":"effects","pulse_level":"effects"}
 const SOLID = [9,10]
@@ -75,6 +77,10 @@ func setup(editor,_id):
 	frame_art = ui.place(preload("res://YourOnlyHUD/ArtMenu.gd").new(),details,5,78,219,16)
 	frame_art.setup(ui,"Frame","none",false)
 	frame_art.connect("picked",self,"set_art",["under"])
+	size_note = ui.art_note(details)
+	match_button = button(details,"Match fill width",5,78,219,"match")
+	match_button.set_meta("hint","Makes the frame as wide as the fill and centers it")
+	ui.hint(match_button)
 	for id in TABS:
 		tabs[id] = button(details,TABS[id],5,38,50,"")
 		tabs[id].disconnect("pressed",self,"act")
@@ -86,12 +92,12 @@ func setup(editor,_id):
 	for item in [["number","Value"],["reverse","Reverse"],["follow","Slant fill"],["icons","Icons"],["ready","Only when ready"],["live","State color"],["behind","Behind HUD"]]:
 		controls[item[0]] = button(details,item[1],5,57,106,item[0],true)
 		toggles.append(item[0])
-	for item in [["follow","Leans the fill edge on slanted shapes"],["behind","Shows in preview and in matches"],["live","Changes color when low, ready or almost out of time"]]:
+	for item in [["follow","Tilts the edge of the fill to match a slanted shape"],["behind","Puts this behind the rest of the HUD"],["live","Uses another color when HP is low, a meter is ready or time is short"]]:
 		controls[item[0]].set_meta("hint",item[1])
 		ui.hint(controls[item[0]])
 	controls.unit = options(details,["Ticks","Seconds","Seconds and ticks"],5,57,219,"unit")
 	controls.pulse = options(details,["No pulse","Pulse fill","Pulse frame","Pulse fill and frame"],5,57,219,"pulse")
-	for item in [["width","Width"],["height","Height"],["segments","Segments"],["notch","Notch position (%)"],["pulse_hp","Pulse at HP (%)"],["pulse_level","Pulse at level"],["cap","Level / combo maximum"],["center","Center disc (%)"],["light","Highlight height"],["border","Frame thickness"],["gap","Frame gap"],["glass","Empty opacity (%)"],["text_size","Text size"],["text_x","Text X"],["text_y","Text Y"],["notice","Neutral / advantage Y"]]:
+	for item in [["under_size","Frame size (%)"],["under_x","Frame X"],["under_y","Frame Y"],["width","Width"],["height","Height"],["segments","Segments"],["notch","Notch position (%)"],["pulse_hp","Pulse at HP (%)"],["pulse_level","Pulse at level"],["cap","Bar is full at"],["center","Center circle size (%)"],["light","Highlight height"],["border","Frame thickness"],["gap","Frame gap"],["glass","Empty part opacity (%)"],["text_size","Text size"],["text_x","Text X"],["text_y","Text Y"],["notice","Neutral text Y"]]:
 		var k = item[0]
 		var slider = preload("res://ui/CustomizationScreen/SettingsSlider.tscn").instance()
 		slider.label_text = item[1]
@@ -111,7 +117,7 @@ func setup(editor,_id):
 	if bound:
 		for n in [menu,add,duplicate_button,source,details.get_node("Player")]:
 			n.hide()
-		reset.text = "Restore style timer" if timer else ("Remove drawn frame" if _id=="portrait" else "Restore style meter")
+		reset.text = "Use default timer" if timer else ("Remove drawn frame" if _id=="portrait" else "Use default look")
 		reset.rect_position = Vector2(5,0)
 		reset.rect_size.x = 219
 		details.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -136,6 +142,7 @@ func set_art(value,key):
 	row[key] = value
 	var tex = ui.host.library.texture(value)
 	var sizes = key=="image" if row.image!="" and not icon_art() else key=="under"
+	var before = ui.host.widgets.label_y(row)
 	if tex!=null and sizes:
 		var most = ui.host.widgets.LIMITS
 		var size = tex.get_size()
@@ -143,8 +150,40 @@ func set_art(value,key):
 		scale = min(scale,min(most.width[1]/size.x,most.height[1]/size.y))
 		row.width = int(clamp(round(size.x*scale),most.width[0],most.width[1]))
 		row.height = int(clamp(round(size.y*scale),most.height[0],most.height[1]))
+		ui.host.widgets.follow_label(row,before)
 	sync()
 	ui.request_preview()
+
+# The frame picture at the width of the fill, centered on it.
+func match_frame():
+	var fill = ui.host.library.texture(row.image)
+	var back = ui.host.library.texture(row.under)
+	if fill==null or back==null:
+		return
+	row.under_size = int(clamp(round(fill.get_size().x*100/back.get_size().x),10,400))
+	row.under_x = 0
+	row.under_y = 0
+	ui.sync()
+	ui.request_preview()
+
+# The sizes to draw at, so every pixel stays even at the element's size now.
+func art_sizes():
+	var size = Vector2(row.width,row.height)
+	var tip = "Sizes are in pixels, width first"
+	if row.source>=8:
+		# Nothing here fixes the size until there is a picture to match.
+		size_note.text = "Best PNG size: %dx%d" % [size.x,size.y] if row.image!="" else "Any PNG size works, try "+{8:"48x16",10:"44x44"}.get(row.source,"32x32")
+	elif icon_art():
+		var icon = preload("res://YourOnlyHUD/Widget.gd").AIR if row.source==3 else preload("res://YourOnlyHUD/Widget.gd").CANCEL
+		size_note.text = "Best size: icon %dx%d, frame %dx%d" % [icon.get_width(),icon.get_height(),size.x,size.y]
+	else:
+		var fill = ui.host.library.texture(row.image)
+		var back = ui.host.library.texture(row.under)
+		# A frame on its own gives the element its size.
+		var inner = size-Vector2(4,4) if fill==null and back!=null else size
+		var outer = (fill.get_size() if fill!=null else inner)+Vector2(4,4)
+		size_note.text = "Best size: fill %dx%d, frame %dx%d" % [max(1,inner.x),max(1,inner.y),outer.x,outer.y]
+	size_note.set_meta("hint",tip)
 
 # Air Options and Free Cancels can use a picture for each charge.
 func icon_art():
@@ -188,6 +227,8 @@ func layout():
 		"light":drawn,"border":drawn,"gap":drawn,"glass":drawn and (not whole or row.gap>0),"text_size":true,"text_x":true,"text_y":true,"notice":timer
 	}
 	show.notch = drawn and not whole
+	for k in ["under_size","under_x","under_y"]:
+		show[k] = own and row.source<8 and row.under!=""
 	# Free Cancels as icons have no fill. Air Options can still get one, as some
 	# characters have an air bar in place of charges.
 	var iconic = row.icons and row.source==4 and row.shape in [5,6]
@@ -228,6 +269,13 @@ func layout():
 		fill_art.rect_position.y = y
 		frame_art.rect_position.y = y+19
 		y += 38 if frame_art.visible else 19
+		size_note.rect_position.y = y
+		y += 15
+	size_note.visible = fill_art.visible
+	match_button.visible = page=="size" and show.under_size and row.image!="" and not icon_art()
+	if match_button.visible:
+		match_button.rect_position.y = y
+		y += 19
 	if page=="size":
 		y = place_flow(show,y)
 	y = place_toggles(show,y)
@@ -269,7 +317,28 @@ func limits():
 	var most = {2:max(full.height[0]+1,floor(row.width/float(row.segments))-2),3:max(full.height[0]+1,floor(min(row.width,120)/2.0))}.get(row.shape,full.height[1])
 	span("width",names[0],120 if row.shape==3 else full.width[1])
 	span("height",names[1],most)
+	place_label()
+	size_steps()
 	busy = was
+
+# The size slider only stops where the font looks even.
+func size_steps():
+	var by = ui.host.widgets.text_step(row.font)
+	var most = ui.host.widgets.LIMITS.text_size
+	var c = controls.text_size
+	c.step = by
+	c.min_value = by if by>1 else most[0]
+	c.max_value = floor(most[1]/by)*by
+	c.default_value = max(by,9)
+	c.slider.step = by
+	c.slider.min_value = c.min_value
+	c.slider.max_value = c.max_value
+	c.set_value(row.text_size)
+
+# Reset puts the label back where it clears the bar.
+func place_label():
+	controls.text_y.default_value = ui.host.widgets.label_y(row)
+	controls.text_y.set_value(row.text_y)
 
 func span(k,title,most):
 	controls[k].set_label_text(title)
@@ -281,7 +350,7 @@ func sync():
 	busy = true
 	if timer:
 		row = ui.host.widgets.find_meter(ui.host.settings.meters,1,"timer")
-		reset.text = "Draw shape" if row==null else "Restore style timer"
+		reset.text = "Draw shape" if row==null else "Use default timer"
 		details.visible = row!=null
 		if row==null:
 			fit(18)
@@ -324,13 +393,18 @@ func sync():
 	busy = false
 
 func act(id):
+	if typeof(id)==TYPE_STRING and id=="match":
+		match_frame()
+		return
 	var rows = ui.host.settings.widgets
 	if timer and row==null and id=="delete":
 		var r = ui.host.widgets.fresh(ui,"timer")
 		var home = ui.host.widgets.meter_home(8,1,r.unit>0)
 		r.source = 8
 		r.x = int(home.x)
-		r.y = int(home.y)
+		if r.text_y==0:
+			r.text_y = ui.host.widgets.label_y(r)
+		r.y = int(ui.host.widgets.timer_y(r,home.y))
 		ui.focus_section("timer")
 		ui.host.settings.meters.append(r)
 		ui.sync()
@@ -346,6 +420,7 @@ func act(id):
 		index = rows.size()
 		rows.append(r)
 	elif row!=null:
+		var before = ui.host.widgets.label_y(row)
 		if typeof(id)==TYPE_INT:
 			ui.focus_section("timer" if timer else (ui.host.widgets.KINDS[row.source] if bound else "widgets"))
 			# Nothing drawn yet: a plain or slanted bar becomes a drawing of itself.
@@ -356,6 +431,7 @@ func act(id):
 			# One pip shows nothing but full or empty.
 			if id==2 and row.segments==1 and not row.source in SOLID:
 				row.segments = 5
+			ui.host.widgets.follow_label(row,before)
 			ui.sync()
 			return
 		if id=="delete":
@@ -366,6 +442,7 @@ func act(id):
 			rows.remove(index)
 		elif id in toggles:
 			row[id] = controls[id].pressed
+			ui.host.widgets.follow_label(row,before)
 			if id=="icons":
 				# Icons sit in the middle, so the name moves above them.
 				if icon_art() and row.text_y==0:
@@ -379,6 +456,7 @@ func act(id):
 func change(v,key):
 	if busy or row==null:
 		return
+	var before = ui.host.widgets.label_y(row)
 	if key=="font":
 		v = FONTS[v]
 	if key=="source":
@@ -403,6 +481,10 @@ func change(v,key):
 	elif key=="label":
 		ui.host.widgets.set_label(row,v)
 	else:
+		if key=="font":
+			# The same number of steps in the new font.
+			var steps = max(1,round(row.text_size/float(16 if row.font==3 else 9)))
+			row.text_size = ui.host.widgets.even_size(v,steps*(16 if v==3 else 9))
 		row[key] = int(v)+1 if key=="side" else int(v)
 	if key in ["side","source","label"]:
 		menu.set_item_text(index,str(index+1)+"   P"+str(row.side)+"   "+(ui.host.widgets.extra_name(row.source) if row.label.strip_edges().empty() else row.label))
@@ -410,7 +492,12 @@ func change(v,key):
 		row.border = 1
 	if key in ["source","unit","pulse"]:
 		sync()
-	if key in ["width","segments"]:
+	if key in ["source","height","gap","border","text_size","font","picker","pulse"]:
+		ui.host.widgets.follow_label(row,before)
+		busy = true
+		place_label()
+		busy = false
+	if key in ["width","segments","font"]:
 		limits()
 	elif key in ["gap","center"]:
 		fit(layout())

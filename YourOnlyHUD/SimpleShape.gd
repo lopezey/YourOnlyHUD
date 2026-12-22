@@ -65,7 +65,7 @@ func refresh():
 	slope.visible = choice!=6 and (choice>=0 or plain)
 	depth.visible = slope.visible
 	status.text = "%dx%d   " % [grid.dimensions.x,grid.dimensions.y]
-	status.text += "Pick a shape, or draw in Advanced" if choice<0 else "Use Advanced for details"
+	status.text += "Pick a shape, or draw in Advanced" if choice<0 else "Click Advanced to edit pixels"
 
 func choose(id):
 	choice = id

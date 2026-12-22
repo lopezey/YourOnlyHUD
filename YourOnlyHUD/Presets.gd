@@ -139,10 +139,43 @@ func encode(settings):
 	for key in out:
 		if out[key] is Color:
 			out[key] = out[key].to_html(false)
+	# Left out while unused, so earlier versions of the mod can open the code.
+	for key in ["widgets","meters"]:
+		var rows = []
+		for row in out[key]:
+			row = row.duplicate()
+			if row.under_size==100 and row.under_x==0 and row.under_y==0:
+				for field in ["under_size","under_x","under_y"]:
+					row.erase(field)
+			rows.append(row)
+		out[key] = rows
 	return PREFIX + JSON.print(out)
 
+# Real codes are only a few levels deep. Thousands of levels would crash the game's reader.
+static func too_deep(text):
+	if text.count("[")+text.count("{") <= 16:
+		return false
+	var level = 0
+	var quoted = false
+	var skip = false
+	for c in text.to_utf8():
+		if skip:
+			skip = false
+		elif quoted:
+			skip = c==92
+			quoted = c!=34
+		elif c==34:
+			quoted = true
+		elif c==91 or c==123:
+			level += 1
+			if level>16:
+				return true
+		elif c==93 or c==125:
+			level -= 1
+	return false
+
 func decode(text,host):
-	if text.length() > MOST or not text.begins_with(PREFIX):
+	if text.length() > MOST or not text.begins_with(PREFIX) or too_deep(text):
 		return null
 	var result = JSON.parse(text.substr(PREFIX.length()))
 	if result.error != OK or typeof(result.result) != TYPE_DICTIONARY:
@@ -154,7 +187,7 @@ func decode(text,host):
 	s.hp_follow = src.has("hp_follow")
 	for k in s:
 		if not src.has(k):
-			if k in ["pulse_tint","pulse_frame","pulse_color","frame_glow","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","base_hud","native_bars","widgets","meters","links","mask","trail_color","frame_image"] or k.ends_with("_design") or k.ends_with("_tall"):
+			if k in ["pulse_tint","pulse_frame","pulse_color","frame_glow","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","base_hud","native_bars","widgets","meters","links","mask","trail_color","frame_image","frame_size","frame_x","frame_y"] or k.ends_with("_design") or k.ends_with("_tall"):
 				continue
 			return null
 		var v = src[k]

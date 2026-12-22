@@ -51,7 +51,7 @@ func font_for(s,k):
 	if not fonts.has(token):
 		var f = DynamicFont.new()
 		f.font_data = FONTS[s[k+"_font"]]
-		f.size = 10 if s[k+"_font"] != 2 else 14
+		f.size = [9,9,16,10][s[k+"_font"]]
 		f.outline_size = s[k+"_outline"]
 		f.outline_color = Color.black
 		fonts[token] = f

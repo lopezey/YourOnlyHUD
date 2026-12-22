@@ -12,16 +12,44 @@ func label_text(row):
 func set_label(row,value):
 	row.label = " " if value.empty() else value
 
+# Where a label clears the bar it names: above it, or below for Super, which has
+# Burst over it, and for a thin timer. Burst's is short and only shows on a full bar, like the game's.
+func label_y(row):
+	if row.shape in [3,4] or row.source in [1,9,10] or (row.source==8 and row.height>=row.text_size*2):
+		return 0
+	var edge = int(floor(row.height/2.0))+(row.gap+row.border if row.shape==5 else 0)+int(round(row.text_size*0.4))+3
+	# Icons share their plate with the name.
+	if row.icons and row.source in [3,4]:
+		edge = min(14,edge)
+	return int(clamp(edge if row.source in [2,8] else -edge,LIMITS.text_y[0],LIMITS.text_y[1]))
+
+# A thin timer goes over its digits, which stay where the game has them.
+func timer_y(row,y):
+	return 28-row.text_y if row.text_y!=0 and row.text_y==label_y(row) else y
+
+# Keeps a label clear after a change, unless someone put it elsewhere.
+func follow_label(row,before):
+	if row.text_y==before:
+		row.text_y = label_y(row)
+
+# Pixel fonts are only even at whole steps of the size they were drawn at.
+func text_step(font):
+	return 16 if font==3 else (1 if font==4 else 9)
+
+func even_size(font,size):
+	var by = text_step(font)
+	return int(clamp(round(size/float(by)),1,floor(LIMITS.text_size[1]/by))*by) if by>1 else int(size)
+
 func extra_name(source):
 	return SOURCES[source]+(" (copy)" if EXTRAS.find(source)>3 else "")
 
 const SOURCES = ["Health","Burst","Super","Air options","Free cancels","Super level","Combo hits","Combo damage","Round time","Decoration","Portrait"]
 const LIMIT = 12
-const LIMITS = {"x":[0,640],"y":[0,320],"width":[16,310],"height":[4,120],"segments":[1,24],"side":[1,2],"shape":[0,6],"source":[0,10],"cap":[1,99999],"light":[0,8],"gap":[0,4],"border":[0,4],"glass":[0,100],"center":[0,100],"font":[0,4],"text_size":[6,48],"text_x":[-160,160],"text_y":[-60,60],"unit":[0,2],"notice":[-40,120],"notch":[0,99],"pulse":[0,3],"pulse_hp":[5,80],"pulse_level":[1,9]}
+const LIMITS = {"x":[0,640],"y":[0,320],"width":[16,310],"height":[4,120],"segments":[1,24],"side":[1,2],"shape":[0,6],"source":[0,10],"cap":[1,99999],"light":[0,8],"gap":[0,4],"border":[0,4],"glass":[0,100],"center":[0,100],"font":[0,4],"text_size":[6,48],"text_x":[-160,160],"text_y":[-60,60],"unit":[0,2],"notice":[-40,120],"notch":[0,99],"pulse":[0,3],"pulse_hp":[5,80],"pulse_level":[1,9],"under_size":[10,400],"under_x":[-200,200],"under_y":[-200,200]}
 const Grid = preload("res://YourOnlyHUD/ShapeGrid.gd")
-const TEMPLATE = {"mask":Grid.START,"x":320,"y":116,"width":118,"height":12,"segments":4,"side":1,"shape":0,"source":0,"cap":10,"label":"","color":"61deff","back":"172131","number":true,"reverse":false,"light":0,"shine":"ffffff","gap":0,"border":0,"edge":"4d5d68","glass":100,"follow":true,"icons":false,"ready":false,"live":false,"alt":"ff8a1c","behind":false,"center":0,"font":0,"text_size":10,"text_x":0,"text_y":0,"text":"ffffff","unit":0,"notice":0,"notch":0,"pulse":0,"pulse_hp":25,"pulse_level":1,"glow":"ffd415","image":"","under":""}
+const TEMPLATE = {"mask":Grid.START,"x":320,"y":116,"width":118,"height":12,"segments":4,"side":1,"shape":0,"source":0,"cap":10,"label":"","color":"61deff","back":"172131","number":true,"reverse":false,"light":0,"shine":"ffffff","gap":0,"border":0,"edge":"4d5d68","glass":100,"follow":true,"icons":false,"ready":false,"live":false,"alt":"ff8a1c","behind":false,"center":0,"font":0,"text_size":9,"text_x":0,"text_y":0,"text":"ffffff","unit":0,"notice":0,"notch":0,"pulse":0,"pulse_hp":25,"pulse_level":1,"glow":"ffd415","image":"","under":"","under_size":100,"under_x":0,"under_y":0}
 # Rows saved before these existed get the defaults.
-const ADDED = ["mask","light","shine","gap","border","edge","glass","follow","icons","ready","live","alt","behind","center","font","text_size","text_x","text_y","text","unit","notice","notch","pulse","pulse_hp","pulse_level","glow","image","under"]
+const ADDED = ["mask","light","shine","gap","border","edge","glass","follow","icons","ready","live","alt","behind","center","font","text_size","text_x","text_y","text","unit","notice","notch","pulse","pulse_hp","pulse_level","glow","image","under","under_size","under_x","under_y"]
 var nodes = []
 var library
 
@@ -30,7 +58,7 @@ func meter_home(source,side,gear):
 	if source==8:
 		return Vector2(320,27 if gear else 21)
 	var x = [0,245,159 if gear else 249,101,163][source]
-	return Vector2(x if side==1 else 640-x,[0,37,261 if gear else 50,50 if gear else 46,50 if gear else 46][source])
+	return Vector2(x if side==1 else 640-x,[0,37,261 if gear else 50,50,50][source])
 
 # A new drawing: what the style shows for it, or else a straight shape.
 func fresh(ui,kind):
@@ -89,6 +117,7 @@ func valid(rows,bound=false):
 					return false
 			elif v is String and (v.length()!=6 or not v.is_valid_html_color()):
 				return false
+		row.text_size = even_size(row.font,row.text_size)
 		if bound:
 			var key = row.side*10+row.source
 			if not row.source in [1,2,3,4,8,10] or (row.source==8 and row.side!=1) or key in keys:
