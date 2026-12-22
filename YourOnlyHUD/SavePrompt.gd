@@ -1,53 +1,27 @@
-extends ConfirmationDialog
+extends "res://YourOnlyHUD/Ask.gd"
 # Asks before unsaved HUD edits are thrown away.
 var ui
 var how = ""
 var row
-var words
-var field
 
 func setup(editor):
 	ui = editor
-	theme = preload("res://theme.tres")
-	window_title = "Unsaved changes"
-	popup_exclusive = true
-	get_ok().text = "Save"
-	add_button("Don't save",true,"drop")
-	var box = VBoxContainer.new()
-	add_child(box)
-	words = Label.new()
-	words.align = Label.ALIGN_CENTER
-	box.add_child(words)
-	field = LineEdit.new()
-	field.max_length = 18
-	field.placeholder_text = "style name"
-	field.connect("text_changed",self,"typed")
-	box.add_child(field)
+	build("Unsaved changes","save","don't save")
 	connect("confirmed",self,"save")
-	connect("custom_action",self,"drop")
-
-func typed(value):
-	get_ok().disabled = value.strip_edges().empty()
+	connect("other",self,"drop")
 
 func ask(where,style=null):
 	how = where
 	row = style
 	field.visible = how=="style"
-	get_ok().disabled = false
 	if how=="style":
-		words.text = "Loading another style replaces your edits.\nSave them as a style first?"
 		field.text = ui.title.text.strip_edges()
 		var name = ui.profiles[ui.host.COUNT].title
 		if field.text.empty() and not name in ["Default","GearHUD"]:
 			field.text = name
-		typed(field.text)
+		open("Loading another style replaces your edits.\nSave them as a style first?")
 	else:
-		words.text = "Save your HUD changes before leaving?"
-	popup_centered(Vector2(250,84 if how=="style" else 66))
-	if how=="style":
-		field.grab_focus()
-	else:
-		get_cancel().grab_focus()
+		open("Save your HUD changes before leaving?")
 
 func save():
 	if how!="style":
@@ -71,8 +45,7 @@ func save():
 			row = fresh
 	ui.tool_pages.styles.select(row,true)
 
-func drop(_action):
-	hide()
+func drop():
 	if how=="style":
 		ui.tool_pages.styles.select(row,true)
 	else:

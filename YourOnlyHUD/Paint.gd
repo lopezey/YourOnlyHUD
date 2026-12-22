@@ -141,6 +141,11 @@ static func grow(source,n,slope,sorter,soft=false):
 				if soft and low<item[0] and high>item[1]:
 					pad = n-i
 				parts.append([item[0]+shift-pad,item[1]+shift+pad])
+			# Where the shape steps in, wider rows further away still reach here.
+			for step in range(1,n-i+1):
+				var skip = round(slope*(edge[1]+step*int(sign(edge[1]))))
+				for near in source.get(edge[0]-step*int(sign(edge[1])),[]):
+					parts.append([near[0]+skip-(n-i-step),near[1]+skip+(n-i-step)])
 			now[edge[0]+edge[1]] = merge(parts,sorter)
 	return now
 
@@ -175,6 +180,16 @@ static func outline(source,n,f,sorter):
 		out[y] = now[y]
 	return out
 
+# The frame always reaches around everything inside it.
+static func enclose(outer,inner,n,sorter):
+	for y in inner:
+		for step in range(-n,n+1):
+			var parts = outer.get(y+step,[]).duplicate(true)
+			for item in inner[y]:
+				parts.append([item[0]-(n-abs(step)),item[1]+(n-abs(step))])
+			outer[y+step] = merge(parts,sorter)
+	return outer
+
 static func rects(source):
 	var out = []
 	for y in source:
@@ -206,4 +221,4 @@ static func build(spans,w,h,follow,gap,border,sorter):
 		var hole = outline(base,gap,f,sorter)
 		return {"fit":f,"back":rects(hole) if gap>0 else spans,"ring":ring(outline(base,gap+border,f,sorter),hole) if border>0 else []}
 	var inner = grow(base,gap,lean,sorter,follow)
-	return {"fit":f,"back":rects(inner) if gap>0 else spans,"ring":ring(grow(base,gap+border,lean,sorter,follow),inner) if border>0 else []}
+	return {"fit":f,"back":rects(inner) if gap>0 else spans,"ring":ring(enclose(grow(base,gap+border,lean,sorter,follow),inner,border,sorter) if gap>0 else grow(base,border,lean,sorter,follow),inner) if border>0 else []}

@@ -57,10 +57,33 @@ void fragment(){
 		layers.append(progress)
 	set_process(false)
 
+# A thick frame around the game's bar is drawn, as stretching its artwork
+# leaves gaps in the corners. The empty part stays see-through like the game's.
+var traced_key = ""
+var traced = ""
+
+func outlined(settings,w,h):
+	var copy = settings.duplicate()
+	var token = str([w,h,settings.shape])
+	if token!=traced_key:
+		traced = preload("res://YourOnlyHUD/ShapeGrid.gd").from_bar(FILL,w,h,settings.shape)
+		traced_key = token
+	copy.mask = traced
+	copy.shape = 3
+	copy.hp_gap = 1
+	copy.hp_glass = 0
+	copy.hp_light = 0
+	copy.low_tint = false
+	copy.pulse_tint = false
+	copy.pulse_frame = false
+	return copy
+
 func configure(settings,player,image=null):
 	opts = settings
 	side = player
 	var suffix = "2" if side == 2 and not opts.mirror else ""
+	if opts.shape!=3 and opts.frame and opts.thickness>1:
+		opts = outlined(settings,opts["width"+suffix],opts["height"+suffix])
 	stack.scale = Vector2(float(opts["width"+suffix])/FILL.get_width(),float(opts["height"+suffix])/FILL.get_height())
 	stack.position.y = -floor(opts["height"+suffix]/2.0)
 	var key = str(side)

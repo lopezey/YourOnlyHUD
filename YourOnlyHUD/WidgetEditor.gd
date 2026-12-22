@@ -266,23 +266,20 @@ func sync():
 func act(id):
 	var rows = ui.host.settings.widgets
 	if timer and row==null and id=="delete":
-		var r = ui.host.widgets.TEMPLATE.duplicate()
+		var r = ui.host.widgets.fresh(ui,"timer")
+		var home = ui.host.widgets.meter_home(8,1,r.unit>0)
 		r.source = 8
-		r.x = 320
-		r.y = 21
-		r.width = 36
-		r.height = 4
+		r.x = int(home.x)
+		r.y = int(home.y)
 		ui.focus_section("timer")
-		r.shape = 5
 		ui.host.settings.meters.append(r)
 		ui.sync()
 		return
 	if id in ["add","duplicate"] and not add.disabled:
-		var r = ui.host.widgets.TEMPLATE.duplicate() if id=="add" else row.duplicate()
+		var r = ui.host.widgets.fresh(ui,"widgets") if id=="add" else row.duplicate()
 		if id=="add":
 			r.side = ui.selected_side
 			r.source = 9
-			r.shape = 5
 			ui.focus_section("widgets")
 		r.x = 425 if id=="add" else r.x
 		r.y = 108+rows.size()%6*23 if id=="add" else min(315,r.y+22)
@@ -291,8 +288,8 @@ func act(id):
 	elif row!=null:
 		if formats.has(id) or id==5:
 			ui.focus_section("timer" if timer else (ui.host.widgets.KINDS[row.source] if bound else "widgets"))
-			# An older plain or slanted bar becomes a drawing of itself.
-			if id==5 and row.shape<2 and row.mask==ui.host.widgets.TEMPLATE.mask:
+			# Nothing drawn yet: a plain or slanted bar becomes a drawing of itself.
+			if id==5 and row.shape!=5 and row.mask==ui.host.widgets.TEMPLATE.mask:
 				var skew = int(min(row.height*0.45,row.width/4.0)) if row.shape==1 else 0
 				row.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").slab(row.width,row.height,skew)
 			row.shape = id

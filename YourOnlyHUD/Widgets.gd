@@ -27,9 +27,28 @@ var nodes = []
 const KINDS = ["","burst","super","air","cancel","","","","timer","","page"]
 func meter_home(source,side,gear):
 	if source==8:
-		return Vector2(320,21)
+		return Vector2(320,27 if gear else 21)
 	var x = [0,245,159 if gear else 249,101,163][source]
-	return Vector2(x if side==1 else 640-x,[0,37,261 if gear else 50,46,46][source])
+	return Vector2(x if side==1 else 640-x,[0,37,261 if gear else 50,50 if gear else 46,50 if gear else 46][source])
+
+# A new drawing: what the style shows for it, or else a straight shape.
+func fresh(ui,kind):
+	var row = TEMPLATE.duplicate()
+	row.shape = 5
+	if kind=="timer":
+		row.width = 36
+		row.height = 4
+	elif kind=="portrait":
+		row.width = 44
+		row.height = 44
+		row.color = "394350"
+		row.number = false
+	var look = ui.host.bridge.piece_look(kind)
+	for key in look:
+		row[key] = look[key]
+	if look.empty():
+		row.mask = Grid.slab(row.width,row.height)
+	return row
 
 func find_meter(rows,side,kind):
 	for row in rows:

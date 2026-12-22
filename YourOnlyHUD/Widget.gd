@@ -208,6 +208,14 @@ func _draw():
 		var solid = cfg.source>8 or cfg.center>0
 		fill_rects(art.back,origin,glass)
 		fill_rects(art.ring,origin,edge_tone)
+		if charges and cfg.light>0:
+			# Icons leave the plate unfilled, so the highlight is its bottom edge.
+			var low = 0
+			for span in spans:
+				low = max(low,span.end.y)
+			fill_rects(Paint.slices(spans,art.fit,0,1,low-cfg.light,low),origin,Color(cfg.shine))
+			if cfg.light>1:
+				fill_rects(Paint.slices(spans,art.fit,0,1,low-1,low),origin,Color(cfg.edge))
 		if not charges:
 			var amount = 1.0 if solid else ratio
 			fill_rects(Paint.slices(spans,art.fit,0,amount),origin,fill_tone)

@@ -83,12 +83,9 @@ func setup_files(top,screen):
 		var b = files.get_node("%"+item[0])
 		b.disconnect("pressed",files,item[1])
 		b.connect("pressed",self,"ask_delete",[item[1]])
-	ask = ConfirmationDialog.new()
-	ask.theme = preload("res://theme.tres")
-	ask.window_title = "Delete style"
-	ask.popup_exclusive = true
-	ask.get_ok().text = "Delete"
-	files.add_child(ask)
+	ask = preload("res://YourOnlyHUD/Ask.gd").new()
+	ui.add_child(ask)
+	ask.build("Delete style","delete")
 	ask.connect("confirmed",self,"delete_confirmed")
 	files.setup("YourOnlyHUD/styles",PoolStringArray([".yoh",".ymhpack"]),false)
 
@@ -128,9 +125,7 @@ func ask_delete(method):
 			files.printer.text = "No styles to delete."
 			return
 	ask_action = method
-	ask.dialog_text = "Delete "+target+"?\nThis cannot be undone."
-	ask.popup_centered(Vector2(230,70))
-	ask.get_cancel().grab_focus()
+	ask.open("Delete "+target+"?\nThis cannot be undone.")
 
 func delete_confirmed():
 	files.call(ask_action)

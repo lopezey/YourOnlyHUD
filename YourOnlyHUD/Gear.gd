@@ -48,6 +48,96 @@ func bar_look():
 	look.pulse_frame = true
 	return look
 
+# What GearHUD draws for the pieces that are polygons, so Draw shape can start
+# from them. They are read from GearHUD itself, as player 1 sees them.
+const PIECES = {
+	"timer":["Hud","Clock/",["ThornL1","ThornL2","ThornR1","ThornR2","ThornDown","Ring"],Vector2(320,27),"Face"],
+	"portrait":["Side","",["PortraitThorn1","PortraitThorn2","PortraitThorn3","PortraitRing"],Vector2(52,34),"PortraitHole"],
+	"air":["Side","",["AirPlate","AirEdge"],Vector2(101,50),"AirAccent"],
+	"cancel":["Side","",["CancelPlate","CancelEdge"],Vector2(163,50),"CancelAccent"]
+}
+
+# Settings for a drawn element that match GearHUD's, or none without it.
+func piece_look(kind):
+	if not installed() or not adapter.enabled or not PIECES.has(kind):
+		return {}
+	var piece = PIECES[kind]
+	var path = "res://GearHUD/hud/%s.tscn" % piece[0]
+	if not ResourceLoader.exists(path):
+		return {}
+	var scene = load(path).instance()
+	var parts = []
+	for part in piece[2]+[piece[4]]:
+		var node = scene.get_node_or_null(piece[1]+part)
+		if not node is Polygon2D or node.polygon.size()<3:
+			scene.free()
+			return {}
+		parts.append([node.polygon,node.color])
+	scene.free()
+	var inner = parts.pop_back()
+	var edges = extent(parts)
+	var center = piece[3]
+	# The drawing is centered on the element, so its box reaches equally far.
+	var w = reach(center.x-edges.position.x,edges.end.x-center.x)
+	var h = reach(center.y-edges.position.y,edges.end.y-center.y)
+	if w>310 or h>120:
+		return {}
+	var look = {"width":w,"height":h,"shape":5,"mask":trace(parts,w,h,center-Vector2(floor(w/2),floor(h/2)))}
+	if kind in ["air","cancel"]:
+		look.back = parts[0][1].to_html(false)
+		look.color = inner[1].to_html(false)
+		look.shine = look.color
+		look.light = 2
+		look.edge = parts[1][1].to_html(false)
+		look.icons = true
+		look.text = "f4f1e8"
+		look.text_y = -14
+	else:
+		look.color = parts[-1][1].to_html(false)
+		look.back = inner[1].to_html(false)
+		look.center = int(round(extent([inner]).size.x*100.0/min(w,h)))
+	if kind=="timer":
+		look.font = 2
+		look.text_size = 27
+		look.text_y = -6
+		look.text_x = 1
+		look.text = "f4f1e8"
+		look.unit = 2
+		look.live = true
+		look.alt = "ff4a38"
+	elif kind=="portrait":
+		look.pulse = 1
+		look.pulse_hp = 25
+		look.glow = "c4182a"
+	return look
+
+func reach(before,after):
+	before = int(ceil(before))
+	after = int(ceil(after))
+	return 2*before if before>=after else 2*after-1
+
+func extent(parts):
+	var box = Rect2(parts[0][0][0],Vector2.ZERO)
+	for part in parts:
+		for point in part[0]:
+			box = box.expand(point)
+	return box
+
+# The pixels these polygons cover, by the same rule the screen uses.
+func trace(parts,w,h,origin):
+	var bits = PoolByteArray()
+	bits.resize(int((w*h+7)/8))
+	for i in range(bits.size()):
+		bits[i] = 0
+	for part in parts:
+		var box = extent([part])
+		box.position -= origin
+		for y in range(max(0,floor(box.position.y)),min(h,ceil(box.end.y))):
+			for x in range(max(0,floor(box.position.x)),min(w,ceil(box.end.x))):
+				if Geometry.is_point_in_polygon(origin+Vector2(x+0.501,y+0.501),part[0]):
+					bits[(y*w+x)>>3] |= 128 >> ((y*w+x)%8)
+	return preload("res://YourOnlyHUD/ShapeGrid.gd").pack_pixels(bits,w,h)
+
 func same_bar(s,other):
 	for k in BAR_FIELDS:
 		var a = s[k]

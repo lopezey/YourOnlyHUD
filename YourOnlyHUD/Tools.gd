@@ -2,7 +2,7 @@ extends Control
 const SLIDER = preload("res://ui/CustomizationScreen/SettingsSlider.tscn")
 const PICKER = preload("res://ui/ColorPicker/CustomColorPicker.tscn")
 const NAMES = ["Names","Burst","Super","Air Options","Free Cancels"]
-const INKS = ["end1","end2","edge","shine1","shine2","hp_back","low_color","pulse_color","frame_glow"]
+const INKS = ["end1","end2","trail_color","shine1","shine2","hp_back","low_color","pulse_color","frame_glow"]
 const KINDS = ["name","burst","super","air","cancel"]
 var editor
 var tab
@@ -16,11 +16,11 @@ var inputs = {}
 var actions = {}
 var wheel
 var tabs = {}
-var page = "frame"
+var page = "fill"
 const PAGES = {
-	"frame":[["thickness","hp_gap","hp_light","hp_glass"],["hp_follow"]],
-	"effects":[["decay","threshold"],["healing","low_tint","pulse","pulse_tint","pulse_frame"]],
-	"color":[[],["gradient","frame_tint"]]
+	"fill":[["hp_light","hp_glass"],["hp_follow"]],
+	"effects":[["decay","threshold"],["trail","healing","low_tint","pulse","pulse_tint","pulse_frame"]],
+	"color":[[],["gradient"]]
 }
 var label
 var status
@@ -167,21 +167,22 @@ func setup(owner_editor,id):
 		slider("decay","Damage trail (ms)",135,[0,3000],0)
 		slider("threshold","Low HP (%)",163,[5,80],25)
 		button("gradient","Gradient",6,195,108,true)
-		button("frame_tint","Tint frame",116,195,108,true)
+		button("frame_tint","Custom color",116,195,108,true)
+		button("trail","Trail",6,176,108,true)
 		button("pulse","Low HP pulse",6,214,108,true)
 		button("healing","Heal flash",116,214,108,true)
 		button("hp_follow","Slant fill",6,233,108,true)
 		button("low_tint","Low HP color",116,233,108,true)
 		button("pulse_tint","Pulse fill",6,252,108,true)
 		button("pulse_frame","Pulse frame",116,252,108,true)
-		button("reset","Reset style",6,271,218)
-		for item in [["frame","Frame"],["effects","Effects"],["color","Color"]]:
+		button("reset","Reset effects",6,271,218)
+		for item in [["fill","Fill"],["effects","Effects"],["color","Color"]]:
 			tabs[item[0]] = place(Button.new(),6,23,72,15)
 			tabs[item[0]].text = item[1]
 			tabs[item[0]].connect("pressed",self,"open_page",[item[0]])
 		button("end1","P1 end",6,290,70)
 		button("end2","P2 end",80,290,70)
-		button("edge","Frame",154,290,70)
+		button("trail_color","Trail",154,290,70)
 		button("shine1","P1 light",6,308,70)
 		button("shine2","P2 light",80,308,70)
 		button("hp_back","Empty",154,308,70)
@@ -223,9 +224,14 @@ func reload():
 func need_shape(field):
 	if (field.begins_with("hp_") or field in ["shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]) and s.shape!=3:
 		editor.draw_bar()
-		syncing = true
-		inputs.hp_gap.set_value(s.hp_gap)
-		syncing = false
+		if field!="hp_gap":
+			syncing = true
+			inputs.hp_gap.set_value(s.hp_gap)
+			syncing = false
+		if field!="hp_glass":
+			syncing = true
+			inputs.hp_glass.set_value(s.hp_glass)
+			syncing = false
 
 # Pulse options do nothing until the low HP pulse itself is on.
 func start_pulse(id):
@@ -258,7 +264,10 @@ func color(v):
 	s[ink] = v
 	if tab == "style":
 		need_shape(ink)
-		var needs = {"edge":"frame_tint","end1":"gradient","end2":"gradient","low_color":"low_tint","pulse_color":"pulse_tint","frame_glow":"pulse_frame"}.get(ink)
+		if ink=="hp_back" and s.hp_glass==0:
+			s.hp_glass = 100
+			inputs.hp_glass.set_value(100)
+		var needs = {"trail_color":"trail","end1":"gradient","end2":"gradient","low_color":"low_tint","pulse_color":"pulse_tint","frame_glow":"pulse_frame"}.get(ink)
 		if needs!=null:
 			s[needs] = true
 			actions[needs].set_pressed_no_signal(true)
@@ -324,6 +333,7 @@ func act(id):
 					# Super turns red while a level is ready.
 					r.live = r.source==2
 					r.alt = "e0245e"
+			var plates = editor.host.bridge.piece_look(kind) if r.source>2 and look==0 else {}
 			var lean = 0
 			if leaning:
 				lean = 3 if r.height==8 else 4
@@ -336,6 +346,12 @@ func act(id):
 				lean = int(round(lean*full.x))
 				r.light = int(min(8,round(r.light*full.y)))
 			r.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").slab(r.width,r.height,lean)
+			if not plates.empty():
+				r.label = NAMES[r.source]
+				for field in plates:
+					r[field] = plates[field]
+			elif r.source>2:
+				r.y = int(clamp(editor.host.widgets.meter_home(r.source,side,false).y+s[key+"_y"],0,320))
 			r.reverse = side==2
 			r.number = r.source<3
 			s[key+"_visible"] = true
@@ -362,7 +378,7 @@ func act(id):
 			ink = id
 		elif id == "reset":
 			var initial = editor.host.defaults()
-			for field in ["shape","thickness","gradient","end1","end2","edge","frame_tint","pulse","threshold","healing","decay","hp_light","hp_gap","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]:
+			for field in ["trail","trail_color","gradient","end1","end2","pulse","threshold","healing","decay","hp_light","hp_glass","hp_follow","hp_back","shine1","shine2","low_tint","low_color","pulse_tint","pulse_frame","pulse_color","frame_glow"]:
 				s[field] = initial[field]
 		else:
 			need_shape(id)
@@ -440,7 +456,7 @@ func sync():
 		arrange()
 		for id in INKS:
 			actions[id].disabled = id == ink
-		for id in ["pulse","healing","gradient","frame_tint","hp_follow","low_tint","pulse_tint","pulse_frame"]:
+		for id in ["trail","pulse","healing","gradient","frame_tint","hp_follow","low_tint","pulse_tint","pulse_frame"]:
 			actions[id].set_pressed_no_signal(s[id])
 		for field in inputs:
 			inputs[field].set_value(s[field])

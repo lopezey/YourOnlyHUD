@@ -191,11 +191,19 @@ func _ready():
 	slider(bar_page,"width","Width",2)
 	slider(bar_page,"height","Height",30)
 	button(bar_page,"frame","Frame",6,59,106,true)
-	button(bar_page,"trail","Trail",116,59,108,true)
 	button(bar_page,"p1","P1",6,79,33)
 	button(bar_page,"p2","P2",41,79,33)
 	button(bar_page,"prediction","Prediction",76,79,76)
-	button(bar_page,"trail_color","Trail color",154,79,70)
+	for item in [["size","Size"],["frame","Frame"],["color","Color"]]:
+		var b = place(Button.new(),bar_page,6,23,72,15)
+		b.text = item[1]
+		b.connect("pressed",self,"open_bar_tab",[item[0]])
+		bar_tabs[item[0]] = b
+	# Everything about the frame is in one place.
+	var look = tool_pages.style
+	for n in [look.inputs.thickness,look.inputs.hp_gap,look.actions.frame_tint]:
+		n.get_parent().remove_child(n)
+		bar_page.add_child(n)
 	picker = place(PickerScene.instance(),bar_page,6,97,218,144)
 	picker.color_spectrum.material = picker.color_spectrum.material.duplicate()
 	picker.connect("color_changed",self,"recolor")
@@ -226,6 +234,7 @@ func _ready():
 	for group in groups.values():
 		layout_controls(group.content.get_child(0).get_child(0))
 	layout_controls(tool_pages.styles)
+	arrange_bar()
 	button(window,"enabled","enabled",550,25,76,true)
 	button(window,"side1","P1",218,26,44)
 	button(window,"side2","P2",264,26,44)
@@ -250,8 +259,8 @@ func _ready():
 	buttons.upload.set_meta("hint","Review the image and settings before publishing")
 	for k in ["slot0","slot1","slot2","slot3","copy","save","upload"]:
 		hint(buttons[k])
-	buttons.trail.set_meta("hint","Show recently lost HP behind the health bar")
-	hint(buttons.trail)
+	tool_pages.style.actions.trail.set_meta("hint","Show recently lost HP behind the health bar")
+	hint(tool_pages.style.actions.trail)
 	tool_pages.styles.setup_files(top,screen)
 	dummy.toolbar.hide()
 	dummy.modulate.a = 0
@@ -293,6 +302,48 @@ func layout_controls(page):
 		if child.get_class()=="Control" and not child.rect_clip_content and child.filename.empty():
 			layout_controls(child)
 
+var bar_tabs = {}
+var bar_tab = "size"
+
+func open_bar_tab(id):
+	bar_tab = id
+	arrange_bar()
+	sync()
+
+# Health bar, one tab at a time. Positions are in the narrow section width.
+func arrange_bar():
+	var look = tool_pages.style
+	var y = 4
+	buttons.shape.rect_position.y = y
+	if buttons.shape.visible:
+		y += 19
+	var x = 5
+	for id in bar_tabs:
+		bar_tabs[id].rect_position = Vector2(x,y)
+		bar_tabs[id].rect_size.x = 62
+		bar_tabs[id].disabled = id==bar_tab
+		x += 64
+	y += 21
+	var rows = {
+		"size":[[controls.width],[controls.height],[buttons.native]],
+		"frame":[[buttons.frame,look.actions.frame_tint],[look.inputs.thickness],[look.inputs.hp_gap],[picker]],
+		"color":[[buttons.p1,buttons.p2,buttons.prediction],[picker]]
+	}
+	picker.visible = bar_tab!="size"
+	for id in rows:
+		for row in rows[id]:
+			for n in row:
+				if n!=picker:
+					n.visible = id==bar_tab
+				if id==bar_tab:
+					n.rect_position.y = y
+			if id==bar_tab:
+				y += 28 if row[0] in controls.values() or row[0] in look.inputs.values() else (147 if row[0]==picker else 19)
+	bar_page.rect_min_size.y = y+2
+
+func bar_ink():
+	return "edge" if bar_tab=="frame" else active
+
 func focus_section(id):
 	if meters.has(id):
 		tool_pages.items = meters[id]
@@ -304,8 +355,9 @@ func focus_section(id):
 # Draw shape has nothing left to do while its shape is open on the right.
 func drawing(open):
 	var bar = open and tab in ["bars","style"]
-	buttons.shape.visible = not bar
-	bar_page.rect_min_size.y = 264 if bar else 282
+	if buttons.shape.visible==bar:
+		buttons.shape.visible = not bar
+		arrange_bar()
 	if buttons.effects_shape.visible==bar:
 		buttons.effects_shape.visible = not bar
 		tool_pages.style.arrange()
@@ -462,10 +514,10 @@ func changed(v,key):
 func recolor(col):
 	if not syncing and tab == "bars":
 		host.settings.native_bars = false
-		if active=="trail_color":
-			host.settings.trail = true
-			buttons.trail.set_pressed_no_signal(true)
-		host.settings[active] = col
+		if bar_ink()=="edge":
+			host.settings.frame_tint = true
+			tool_pages.style.actions.frame_tint.set_pressed_no_signal(true)
+		host.settings[bar_ink()] = col
 		preview()
 
 func toggle_preview():
@@ -538,6 +590,9 @@ func draw_bar():
 	var h = s[host.position_key("height",selected_side)]
 	s.mask = preload("res://YourOnlyHUD/ShapeGrid.gd").from_bar(preload("res://YourOnlyHUD/Bar.gd").FILL,w,h,s.shape)
 	s.shape = 3
+	# The empty part of the game's bar is see-through.
+	if s.hp_glass==100 and s.hp_back==host.defaults().hp_back:
+		s.hp_glass = 0
 	# The game leaves one pixel between the fill and its frame.
 	if s.hp_gap==0:
 		s.hp_gap = 1
@@ -654,14 +709,10 @@ func action(id):
 		sync()
 		return
 	if id=="face_frame":
-		var r = host.widgets.TEMPLATE.duplicate()
+		var r = host.widgets.fresh(self,"portrait")
 		r.source = 10
 		r.side = selected_side
-		r.shape = 5
-		r.width = 44
-		r.height = 44
-		r.color = "394350"
-		r.number = false
+		r.reverse = r.side==2
 		focus_section("page")
 		host.settings.meters.append(r)
 		sync()
@@ -748,7 +799,7 @@ func action(id):
 			s.inset = s.inset2
 			s.lift = s.lift2
 		s.mirror = buttons.mirror.pressed
-	elif id in ["enabled","frame","trail"]:
+	elif id in ["enabled","frame"]:
 		if id != "enabled":
 			host.settings.native_bars = false
 		host.settings[id] = buttons[id].pressed
@@ -794,6 +845,9 @@ func sync():
 	buttons.clone.disabled = tab in ["timer","widgets"]
 	
 	tool_pages.styles.sync()
+	# Some Health bar controls belong to the Health effects page.
+	if groups.bars.content.visible and not groups.style.content.visible:
+		tool_pages.style.sync()
 	for id in groups:
 		if groups[id].content.visible and (meters.has(id) or tool_pages.has(id)):
 			var page = meters[id] if meters.has(id) else tool_pages[id]
@@ -819,11 +873,11 @@ func sync():
 	buttons.mirror.set_pressed_no_signal(host.settings.mirror)
 	for k in controls:
 		controls[k].set_value(host.settings[host.position_key(k,position_side)])
-	for k in ["enabled","frame","trail"]:
+	for k in ["enabled","frame"]:
 		buttons[k].set_pressed_no_signal(host.settings[k])
-	for k in ["p1","p2","prediction","trail_color"]:
+	for k in ["p1","p2","prediction"]:
 		buttons[k].disabled = k == active
-	picker.set_color(host.settings[active])
+	picker.set_color(host.settings[bar_ink()])
 	syncing = false
 	preview()
 
